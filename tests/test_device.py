@@ -56,6 +56,19 @@ class DeviceContractTests(unittest.TestCase):
         self.assertIn("/var/lib/ztoscirrusaudio/loading", marks)
         self.assertEqual(guards["policy"]["load_before_offline"], "zrn-hotplug")
 
+    def test_starlte_torch_support(self):
+        layer = (ROOT / "devices/samsung-starlte/layer.sh").read_text()
+        self.assertIn("leds/zrn-flash.ko", layer)
+        module = ROOT / "prebuilts/modules/zrn-flash.ko"
+        self.assertTrue(module.is_file())
+        self.assertGreater(module.stat().st_size, 0)
+        self.assertTrue(
+            (ROOT / "devices/samsung-starlte/overlay/etc/modules-load.d/zrn-flash.conf").is_file()
+        )
+        self.assertTrue(
+            (ROOT / "devices/samsung-starlte/overlay/etc/udev/rules.d/90-zrn-flash.rules").is_file()
+        )
+
     def test_invalid_device_rejected(self):
         with self.assertRaises(device.DeviceError):
             device.validate_device({"device": {"codename": "x"}})
