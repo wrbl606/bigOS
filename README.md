@@ -12,11 +12,22 @@ S9 (starlte), and I am hoping to expand supports for more devices in the future 
 
 >Your warranty is now void. I am not responsible for bricked devices, dead SD cards, thermonuclear war, or you getting fired because the alarm app failed. Please do some research if you have any concerns about features included in this ROM before flashing it! YOU are choosing to make these modifications, and if you point the finger at me for messing up your device, I will laugh at you.
 
-**To install it:** `installer/ztos` (see [installer/README.md](installer/README.md)).
+**To install it:** `installer/ztos` (see [installer/README.md](installer/README.md) for the full starting guide and prerequisites).
 The installer lets you choose between:
 1. **Auto Download Prebuilt image and install** (zero default credentials; first boot forces passcode creation)
-2. **Build image in this PC and install** (custom user/password, builds via QEMU user emulation)
+2. **Build image in this PC and install** (zero-default provisioning; builds via QEMU user emulation)
 3. **Build image in this PC and store** (builds and exports the image without flashing)
+
+### Build prerequisites on this machine (quick start)
+
+- **Arch:** `sudo pacman -S --needed util-linux libarchive dosfstools mtools e2fsprogs qemu-user-static qemu-user-static-binfmt` (plus the QEMU emulator packages listed in `installer/README.md`).
+- **Debian/Ubuntu:** `sudo apt-get install -y uidmap libarchive-tools mtools dosfstools e2fsprogs qemu-user-static binfmt-support xz-utils zstd cpio`.
+- **Register aarch64 binfmt:** `sudo systemctl restart systemd-binfmt`; verify `/proc/sys/fs/binfmt_misc/qemu-aarch64` exists. If not (for example in a container without systemd as PID 1), run `sudo scripts/dev/setup-binfmt-aarch64.sh`.
+- **Ubuntu 24.04+ user namespaces:** if `unshare --map-auto --map-root-user` fails, run `echo 'kernel.apparmor_restrict_unprivileged_userns=0' | sudo tee /etc/sysctl.d/90-bigos-userns.conf && sudo sysctl --system` (or run the build as root).
+- **Subordinate IDs (non-root builds):** ensure `grep "^$USER:" /etc/subuid` and `/etc/subgid` are present, then log out and back in.
+- **Verify:** `python3 installer/ztos doctor` must end with `this computer can build ztOS`.
+- **Build QEMU (secure prod default):** `python3 installer/ztos build --target qemu --profile=prod --user bigos --timezone UTC`.
+- **Configuration details and troubleshooting:** [installer/README.md](installer/README.md#what-you-need-starting-from-scratch-configuration).
 
 **Jump to:** [Screenshots](#screenshots) · [Status: what works](#status) · [**Known quirks**](#known-quirks) (read before flashing) · [What is where](#what-is-where) · [The SDK](sdk/README.md) · [License](#license)
 
@@ -57,9 +68,8 @@ From a Galaxy S9 running ztOS (taken from the live display with `scripts/phone-g
 | `ial/` | ztOSIAL: the hardware interfaces between the GSI and a phone ([ial/README.md](ial/README.md)) |
 | `devices/` | device layers: `samsung-starlte` (the S9) and `qemu-virt` |
 | `installer/` | `ztos`, the installer: builds ztOS and installs it in QEMU or on the phone |
-| `os/` | what makes the system ztOS: its packages, files (identity, session, updater, default tiles, fonts) and apps (Welcome, Updates) |
-| `ztmetro/` | the shell, its toolkit (ZrnMetroCore), the apps written with it (Settings, ZrnDevTest, Phone, Messaging, People) and the system daemons |
-| `sdk/` | the ztOS SDK: apps in Python and Qt ([sdk/README.md](sdk/README.md)) |
+| `os/` | what makes the system bigOS/ztOS: package lists, identity, session, default tiles, fonts |
+| `ztmetro/` | the shell, its toolkit (ZrnMetroCore), Settings/Files/Camera/Sound and the system daemons (bundled Phone/Messaging/People/DevTest were dropped) |
 | `kernel/`, `initramfs/`, `scripts/` | the phone's boot image: mainline 7.1 with the Exynos 9810 drivers, the start-up program, flashing |
 | `audio/`, `modem/`, `sensors/`, `power/`, `leds/`, `haptics/`, `firmware/` | the phone's hardware support, as loadable kernel modules |
 | `rootfs/` | the phone's own system files (USB link, charger, fallbacks) |
@@ -86,9 +96,12 @@ also builds the aarch64 UEFI firmware once.
 Two things stay host configuration, because a shell cannot set them:
 
 - on x86-64 hosts, aarch64 binaries need binfmt: `qemu-user-static-binfmt` on
-  Arch Linux, or `boot.binfmt.emulatedSystems = [ "aarch64-linux" ];` on NixOS;
+  Arch Linux, `qemu-user-static` + `scripts/dev/setup-binfmt-aarch64.sh` on
+  Debian/Ubuntu (the guide covers this), or
+  `boot.binfmt.emulatedSystems = [ "aarch64-linux" ];` on NixOS;
 - the build runs in a user namespace, so your account needs a subordinate ID
-  range in `/etc/subuid` and `/etc/subgid`.
+  range in `/etc/subuid` and `/etc/subgid` (on Ubuntu 24.04+ also allow
+  unprivileged user namespaces if AppArmor restricts them; see the guide).
 
 The shell is provided for `x86_64-linux` and `aarch64-linux`. It is the
 development environment for the Arch Linux ARM port, not the NixOS image

@@ -169,9 +169,29 @@ def check_host(arch: str = "aarch64"):
     if os.geteuid() != 0 and not re.search(rf"^{re.escape(user)}:", subuid, re.M):
         missing.append(f"a /etc/subuid range for {user} (usermod --add-subuids 100000-165535 {user})")
     if missing:
-        raise Fail("this computer is missing what building ztOS needs:\n  " + "\n  ".join(missing) +
-                   "\nOn Arch Linux: sudo pacman -S --needed util-linux libarchive dosfstools mtools e2fsprogs "
-                   "qemu-user-static qemu-user-static-binfmt")
+        advice = [
+            "this computer is missing what building bigOS needs:",
+            *("  " + item for item in missing),
+            "",
+            "On Arch Linux:",
+            "  sudo pacman -S --needed util-linux libarchive dosfstools mtools e2fsprogs \\",
+            "      qemu-user-static qemu-user-static-binfmt",
+            "On Debian / Ubuntu:",
+            "  sudo apt-get install -y uidmap libarchive-tools mtools dosfstools e2fsprogs \\",
+            "      qemu-user-static binfmt-support xz-utils zstd cpio",
+            "",
+            "aarch64 binfmt must be registered at /proc/sys/fs/binfmt_misc/qemu-aarch64:",
+            "  sudo systemctl restart systemd-binfmt",
+            "  # containers without systemd as PID 1:",
+            "  sudo scripts/dev/setup-binfmt-aarch64.sh",
+            "",
+            "On Ubuntu 24.04+ if unprivileged user namespaces are restricted:",
+            "  echo 'kernel.apparmor_restrict_unprivileged_userns=0' | sudo tee /etc/sysctl.d/90-bigos-userns.conf",
+            "  sudo sysctl --system",
+            "  # or run the build as root: sudo python3 installer/ztos build ...",
+            "Docs: installer/README.md (#what-you-need-starting-from-scratch-configuration)",
+        ]
+        raise Fail("\n".join(advice))
 
 
 def fetch_tarball(arch: str = "aarch64"):

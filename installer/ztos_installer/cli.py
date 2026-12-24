@@ -207,8 +207,19 @@ def cmd_guide(args):
 
 def cmd_doctor(args):
     import shutil
-    b.check_host()
-    print("this computer can build ztOS")
+    # Host configuration diagnostics that commonly block x86-64 builds.
+    apparmor = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+    if apparmor.exists() and apparmor.read_text().strip() == "1":
+        print("note: kernel.apparmor_restrict_unprivileged_userns=1; if unshare fails, set it to 0")
+        print("      (echo 'kernel.apparmor_restrict_unprivileged_userns=0' | sudo tee /etc/sysctl.d/90-bigos-userns.conf)")
+    binfmt = Path("/proc/sys/fs/binfmt_misc/qemu-aarch64")
+    print(f"  aarch64 binfmt: {'yes' if binfmt.exists() else 'no: run sudo scripts/dev/setup-binfmt-aarch64.sh'}")
+    try:
+        b.check_host()
+    except b.Fail as exc:
+        print(str(exc))
+        return 1
+    print("this computer can build bigOS")
     print(f"  the emulator (qemu-system-aarch64): {'yes' if shutil.which('qemu-system-aarch64') else 'no'}")
     gpu = Path("/usr/lib/qemu/hw-display-virtio-gpu-pci-gl.so").exists()
     window = Path("/usr/lib/qemu/ui-gtk.so").exists() and Path("/usr/lib/qemu/ui-opengl.so").exists()
