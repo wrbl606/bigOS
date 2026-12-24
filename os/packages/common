@@ -76,7 +76,7 @@ base-devel
 wayland-protocols
 git
 
-# zrn-sdk / native media helpers (no PySide6, no shared zygote)
+# native media helpers and runtime libraries (Qt-for-Python stack removed)
 wayland freetype2 harfbuzz fontconfig libpng libglvnd
 python-cryptography
 libsodium openssl sqlite zlib curl systemd-libs

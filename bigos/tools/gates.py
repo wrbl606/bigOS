@@ -56,7 +56,7 @@ def gate_device() -> list[str]:
         (qemu["power"]["suspend_mode"] == "s2idle", "qemu suspend_mode"),
     ]
     errors.extend(f"contract: {label} wrong" for ok, label in expect if not ok)
-    if "PAN_MESA_DEBUG=noafbc" not in device.graphics_quirks(starlte).get("PAN_MESA_DEBUG", "") + "PAN_MESA_DEBUG=" + device.graphics_quirks(starlte).get("PAN_MESA_DEBUG", ""):
+    if device.graphics_quirks(starlte).get("PAN_MESA_DEBUG") != "noafbc":
         errors.append("starlte graphics-quirks.env missing PAN_MESA_DEBUG=noafbc")
     guards = device.load_driver_guards(starlte)
     marks = {g["mark"] for g in guards["guards"].values()}

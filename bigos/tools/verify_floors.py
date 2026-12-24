@@ -97,9 +97,6 @@ def check_static(repo: Path = ROOT) -> list[str]:
         for needle in ('"pulse/native"', "'pulse/native'", "PULSE_SERVER"):
             if needle in text:
                 errors.append(f"bigos/sandbox.py references forbidden PulseAudio compat socket ({needle})")
-    # Portals default-deny: no rw bind of arbitrary directories by default.
-    for banned in ("--bind", ":rw"):
-        pass
     return errors
 
 
