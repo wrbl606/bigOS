@@ -17,21 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 FLOORS = ROOT / "packaging" / "floors.toml"
 COMMON_PACKAGES = ROOT / "os" / "packages" / "common"
 
-try:
-    from bigos.version import vercmp  # type: ignore
-except Exception:
-    def vercmp(a: str, b: str) -> int:
-        """Best-effort Arch-style version compare for the static floor check."""
-        def split(v: str):
-            return [int(x) if x.isdigit() else x for x in re.split(r"([0-9]+)", v) if x]
-        sa, sb = split(a), split(b)
-        for x, y in zip(sa, sb):
-            if x == y:
-                continue
-            if isinstance(x, int) and isinstance(y, int):
-                return 1 if x > y else -1
-            return 1 if str(x) > str(y) else -1
-        return (len(sa) > len(sb)) - (len(sa) < len(sb))
+from bigos.version import vercmp
+
 
 
 class GateError(RuntimeError):

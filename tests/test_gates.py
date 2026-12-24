@@ -13,6 +13,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class GateTests(unittest.TestCase):
+    def test_vercmp_epoch_and_pkgrel(self):
+        from bigos.version import vercmp
+        self.assertEqual(vercmp("1:1.6.12-1", "1.6.6"), 1)
+        self.assertEqual(vercmp("1:1.6.12-1", "1:1.6.6"), 1)
+        self.assertEqual(vercmp("1.22.2-1", "1.22.1"), 1)
+        self.assertEqual(vercmp("0.20.3-2", "0.20.0"), 1)
+        self.assertEqual(vercmp("0.13.1-1", "0.8.0"), 1)
+        self.assertEqual(vercmp("0.1.8-1", "0.1.9"), -1)
+        self.assertEqual(vercmp("1.6.6-1", "1.6.6-1"), 0)
+        self.assertEqual(vercmp("1.6.6-1", "1.6.6"), 1)
+
     def test_floors_static(self):
         self.assertEqual(verify_floors.check_static(ROOT), [])
         floors = verify_floors.load_floors()
