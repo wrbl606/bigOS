@@ -316,11 +316,13 @@ Everything runs unprivileged on the build host; nothing needs sudo.
 |---|---|
 | `scripts/build-boot.sh <name> [--fallback boot\|recovery] [--power] [--touch] [--cpufreq] [--gpu] [--decon] [--wlan] [--no-ufs] [--cmdline …]` | kernel + initramfs + uniLoader + Samsung boot image → `out/<name>.img` |
 | `scripts/build-arch-root.sh [size]` | Arch Linux ARM tarball → ext4 image labelled `ZR_ARCH` (fakeroot + `mke2fs -d`, no loop mount, no chroot) |
+| `scripts/backup-starlte.sh [PARTITION...]` | save stock `BOOT`, `RECOVERY` and `EFS` (or named partitions) from TWRP to `stock/`, verified |
 | `scripts/flash.sh BOOT\|RECOVERY <image>` | write a boot image from TWRP over adb, with readback verification |
 | `scripts/flash-boot-from-arch.sh <image>` | write BOOT from the running Arch system, over the USB link |
 | `scripts/pacman-proxy.py` | HTTP proxy on the host so the phone's pacman can reach a mirror over USB |
 | `scripts/flash-from-rescue.sh <image>` | the same, from our own rescue shell when TWRP is not running |
-| `scripts/flash-root.sh [image]` | write the root image into `USERDATA` in verified, resumable 256 MiB chunks |
+| `scripts/flash-root-adb.sh [image]` | write the root image into `USERDATA` from TWRP over adb in verified, resumable 256 MiB chunks (production path) |
+| `scripts/flash-root.sh [image]` | the same from the dev rescue shell over USB networking |
 | `scripts/dev/psh.py 'command'` | run one command in the rescue shell (telnet over USB) |
 | `scripts/dev/ssh-pw.py <user> <pw[,pw2]> <host> 'command'` | ssh with a password and `su`, without sshpass |
 | `kernel/make-dts.py` | derive the starlte device tree from the S9+ one; every edit is asserted |

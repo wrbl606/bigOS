@@ -151,15 +151,18 @@ installer/ztos install --target starlte
    + Bixby + Power), flash TWRP for starlte with Odin or Heimdall.
 2. **Back up what you want to keep.**
 3. **Start TWRP:** power off, then hold Volume Up + Bixby + Power. Plug the
-   phone into the computer (`adb devices` shows it as `recovery`).
+   phone into the computer (`adb devices` shows it as `recovery`). Then save
+   the stock partitions the installer verifies before flashing:
+   `scripts/backup-starlte.sh` writes `stock/BOOT.img`, `stock/RECOVERY.img`
+   and `stock/EFS.img` from TWRP (add partition names to save more).
 4. **Run the installer.** It builds ztOS's boot image and system, then:
    - builds the Galaxy S9 boot image with WLAN enabled; the build applies the
      Exynos9810 PCIe and pinctrl resume fixes automatically
-   - asks before writing the boot image to BOOT, and reads it back to check it
-   - asks you to **type `ERASE`** before writing the system to USERDATA, in
-     256 MiB pieces that are each checked (if the cable comes out, run it
-     again and it carries on)
-   - offers to restart the phone
+   - asks you to **type `ERASE`** before writing the system to USERDATA from
+     TWRP over adb, in 256 MiB pieces that are each checked (if the cable
+     comes out, run it again and it carries on)
+   - writes the boot image to BOOT, and reads it back to check it
+   - restarts the phone
 5. **The first start takes about a minute** while ztOS grows to fill the
    storage. Then the Welcome app shows how ztOS is used.
 

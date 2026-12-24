@@ -155,9 +155,9 @@ Steps (the installer does 3 to 6 for you, and asks before each)
   3. ztOS's boot image is built (kernel 7.1 with the S9's drivers, ztOS's
      start-up program, made fail-safe: a crash falls back to TWRP).
   4. The ztOS system is built for the phone.
-  5. The boot image is written to BOOT, and read back to check it.
-  6. The system is written to USERDATA in 256 MiB pieces, each checked; a cut
-     cable just means running it again: it carries on.
+  5. The system is written to USERDATA from TWRP in 256 MiB pieces, each
+     checked; a cut cable just means running it again: it carries on.
+  6. The boot image is written to BOOT, and read back to check it.
   7. Reboot: hold Power and Volume+, Volume- keys to reboot. The first start takes a minute:
      the system grows to fill the storage, then the Welcome app shows how ztOS is used.
 
@@ -185,9 +185,15 @@ def install_phone(root_image: Path, ask) -> None:
         raise Fail(f"the phone is not in TWRP over adb (adb says: {state}). Start TWRP (Volume Up + Bixby + "
                    "Power) and plug it in, then run this again.")
     boot = ROOT / "out" / "ztos-boot.img"
-    # building the boot image needs the kernel toolchain under build/ and TWRP's
-    # image in stock/, which a fresh clone has neither of: then the prebuilt one
-    can_build = (ROOT / "stock" / "RECOVERY.img").exists() and (ROOT / "build" / "toolchain").is_dir()
+    # Building the boot image needs the mainline tree, toolchain, static
+    # busybox and TWRP's image in stock/; a fresh clone may not have them yet,
+    # so it can fall back to the prebuilt image.
+    can_build = all((
+        (ROOT / "stock" / "RECOVERY.img").exists(),
+        (ROOT / "build" / "linux-7.1" / "Makefile").exists(),
+        (ROOT / "build" / "toolchain").is_dir(),
+        (ROOT / "build" / "busybox-arm64").is_file(),
+    ))
     if not can_build:
         if not boot.exists():
             say("using the prebuilt boot image (prebuilts/boot/ztos-starlte-boot.img)")
@@ -197,32 +203,18 @@ def install_phone(root_image: Path, ask) -> None:
         say("building the boot image (kernel, drivers, start-up program)")
         subprocess.run([str(ROOT / "scripts" / "build-boot.sh"), "ztos-boot", "--fallback", "recovery",
                         "--power", "--touch", "--cpufreq", "--gpu", "--decon", "--wlan"], check=True)
-    if not ask("Write ztOS's boot image to the phone's BOOT partition now?"):
+    if not ask("Write ztOS's boot image to BOOT after the system?"):
         raise Fail("stopped before writing anything")
-    subprocess.run([str(ROOT / "scripts" / "flash.sh"), "BOOT", str(boot)], check=True)
-    print("\nNext: the system goes into USERDATA. EVERYTHING ON THE PHONE'S USER DATA IS ERASED.")
+    print("\nNext: the system goes into USERDATA from TWRP. EVERYTHING ON THE PHONE'S USER DATA IS ERASED.")
     if input("Type ERASE to go on: ").strip() != "ERASE":
-        raise Fail("stopped: the boot image is written, the user data is untouched (Android will not start "
-                   "until ztOS is installed or the stock BOOT image is written back)")
-    say("clearing old/partial filesystem header from USERDATA...")
-    subprocess.run(["adb", "shell", "dd if=/dev/zero of=/dev/block/sda25 bs=1M count=20 conv=fsync"], check=True)
-    say("rebooting phone into ztOS rescue shell...")
+        raise Fail("stopped: nothing was written to the phone")
+    say("writing the system image to USERDATA over adb (256 MiB chunks, verified)...")
+    subprocess.run([str(ROOT / "scripts" / "flash-root-adb.sh"), str(root_image)], check=True)
+    say("writing the boot image to BOOT...")
+    subprocess.run([str(ROOT / "scripts" / "flash.sh"), "BOOT", str(boot)], check=True)
+    say("restarting the phone...")
     subprocess.run(["adb", "reboot"], check=True)
-    say("waiting for the phone to start its rescue shell on USB (172.16.42.1)...")
-    for _ in range(60):
-        time.sleep(1)
-        r = subprocess.run(["ping", "-c", "1", "-W", "1", "172.16.42.1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if r.returncode == 0:
-            break
-    time.sleep(2)
-    subprocess.run([str(ROOT / "scripts" / "flash-root.sh"), str(root_image)], check=True)
-    try:
-        subprocess.run([sys.executable, str(ROOT / "scripts" / "dev" / "psh.py"), "-t", "5", "reboot"],
-                       capture_output=True, timeout=5)
-    except Exception:
-        pass
     say("")
-    say("Hold Power and Volume+, Volume- keys to reboot.")
     say("done: ztOS starts on the phone (the first start takes a minute)")
 
 

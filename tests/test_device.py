@@ -69,6 +69,19 @@ class DeviceContractTests(unittest.TestCase):
             (ROOT / "devices/samsung-starlte/overlay/etc/udev/rules.d/90-zrn-flash.rules").is_file()
         )
 
+    def test_starlte_install_writes_root_from_twrp_over_adb(self):
+        target = (ROOT / "installer/ztos_installer/targets.py").read_text()
+        self.assertIn("flash-root-adb.sh", target)
+        self.assertNotIn("clearing old/partial filesystem header", target)
+        self.assertNotIn("waiting for the phone to start its rescue shell", target)
+        script = ROOT / "scripts/flash-root-adb.sh"
+        self.assertTrue(script.is_file())
+        self.assertIn("adb push", script.read_text())
+        self.assertIn("/dev/sda25", script.read_text())
+        backup = ROOT / "scripts/backup-starlte.sh"
+        self.assertTrue(backup.is_file())
+        self.assertIn("BOOT RECOVERY EFS", backup.read_text())
+
     def test_invalid_device_rejected(self):
         with self.assertRaises(device.DeviceError):
             device.validate_device({"device": {"codename": "x"}})
