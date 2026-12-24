@@ -718,13 +718,16 @@ def verify_built_root(s: Settings) -> None:
 
 def build(s: Settings) -> Path:
     s.validate()
-    check_host(s.machine)
-    fetch_tarball(s.machine)
-    log = s.dir / "build.log"
     rootimg = output(s)
     if rootimg.exists() and not s.fresh:
+        # Reusing a built image to install it does not need the host build
+        # prerequisites (bsdtar, mtools, qemu-user binfmt): only the installer
+        # that flashes it does.
         say(f"using existing system image: {rootimg}")
     else:
+        check_host(s.machine)
+        fetch_tarball(s.machine)
+        log = s.dir / "build.log"
         say(f"building ztOS for {s.target} (profile: {s.profile}, log: {log})")
         run_stage(s, log)
         verify_built_root(s)

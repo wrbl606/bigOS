@@ -76,6 +76,24 @@ class GateTests(unittest.TestCase):
         for needle in ("/etc/shadow", "su -", "23", "psh.py", "ssh-pw.py"):
             self.assertIn(needle, text)
 
+    def test_existing_image_reuse_skips_host_checks(self):
+        sys.path.insert(0, str(ROOT / "installer"))
+        try:
+            from ztos_installer import build as zbuild
+        finally:
+            sys.path.pop(0)
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            with mock.patch.object(zbuild, "WORK", work), \
+                 mock.patch.object(zbuild, "check_host", side_effect=AssertionError("host")), \
+                 mock.patch.object(zbuild, "fetch_tarball", side_effect=AssertionError("fetch")), \
+                 mock.patch.object(zbuild, "say"):
+                s = zbuild.Settings(target="starlte")
+                s.dir.mkdir(parents=True)
+                image = s.dir / "root.img"
+                image.write_bytes(b"stub")
+                self.assertEqual(zbuild.build(s), image)
+
     def test_workflow_enforces_floors_and_prod(self):
         workflow = (ROOT / ".github/workflows/bigos-security-gates.yml").read_text()
         self.assertIn("audit_credentials.py", workflow)
