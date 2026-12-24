@@ -107,3 +107,14 @@ python3 bigos/tools/audit_credentials.py
 python3 bigos/tools/gates.py device
 python3 bigos/tools/gates.py profile --profile prod
 ```
+
+
+## Build prerequisites verified on this machine (Ubuntu 26.04)
+- Debian/Ubuntu packages: `uidmap libarchive-tools mtools dosfstools e2fsprogs qemu-user-static binfmt-support xz-utils zstd cpio`.
+- aarch64 binfmt must exist at `/proc/sys/fs/binfmt_misc/qemu-aarch64`; in a container
+  without systemd PID 1 mount `binfmt_misc` and run `sudo scripts/dev/setup-binfmt-aarch64.sh`.
+- Ubuntu 24.04+ AppArmor may restrict unprivileged user namespaces
+  (`kernel.apparmor_restrict_unprivileged_userns=1`); set it to 0 via
+  `/etc/sysctl.d/90-bigos-userns.conf` or run the build as root.
+- The starting guides (`README.md`, `installer/README.md`) document all of the
+  above and `installer/ztos doctor` checks and reports them.

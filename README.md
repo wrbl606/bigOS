@@ -29,7 +29,7 @@ The installer lets you choose between:
 - **Build QEMU (secure prod default):** `python3 installer/ztos build --target qemu --profile=prod --user bigos --timezone UTC`.
 - **Configuration details and troubleshooting:** [installer/README.md](installer/README.md#what-you-need-starting-from-scratch-configuration).
 
-**Jump to:** [Screenshots](#screenshots) · [Status: what works](#status) · [**Known quirks**](#known-quirks) (read before flashing) · [What is where](#what-is-where) · [The SDK](sdk/README.md) · [License](#license)
+**Jump to:** [Screenshots](#screenshots) · [Status: what works](#status) · [**Known quirks**](#known-quirks) (read before flashing) · [What is where](#what-is-where) · [License](#license)
 
 ## Repositories
 
