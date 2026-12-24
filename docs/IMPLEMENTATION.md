@@ -118,3 +118,24 @@ python3 bigos/tools/gates.py profile --profile prod
   `/etc/sysctl.d/90-bigos-userns.conf` or run the build as root.
 - The starting guides (`README.md`, `installer/README.md`) document all of the
   above and `installer/ztos doctor` checks and reports them.
+
+
+## Verified QEMU build
+- A clean `--fresh --target qemu --profile=prod` build was run on this machine
+  (Ubuntu 26.04 host, inside code-on-incus with Ubuntu 24.04 container) and
+  completed successfully in ~48 minutes, producing
+  `build/ztos/qemu/ztos-qemu.img` (10 GB disk image, ~4.8 GB allocated).
+- Package floors passed inside the Arch Linux ARM chroot:
+  `xdg-dbus-proxy 0.1.9-1`, `xdg-desktop-portal 1.22.2-1`,
+  `pipewire 1:1.6.12-1`, `wlroots0.20 0.20.3-2`, `bubblewrap 0.13.1-1`.
+- Image gates passed: locked root (`!` in `/etc/shadow`), zero default
+  accounts, shell user UID 1000 without sudo/wheel/docker, disabled/masked
+  sshd, no dev rescue scripts, and the `ztos-askpass` system helper allowed
+  while `psh.py`/`ssh-pw.py` are rejected in prod.
+- Build fixes applied while bringing the build up:
+  - Arch package name for libcryptsetup is `cryptsetup`.
+  - Overlay/device-layer copies normalize ownership so root-run container
+    builds do not leak the checkout UID into `/etc` or `/vendor`.
+  - Floor version comparison handles Arch epochs (`1:1.6.12-1`).
+  - Prod rootfs gate distinguishes the system GUI `ztos-askpass` helper from
+    the removed dev-only SDK/password helpers.
