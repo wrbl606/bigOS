@@ -55,6 +55,12 @@ def install_bundle(bundle_src: str | Path, manifest_path: str | Path | None,
                 os.chown(fp, 0, 0)
                 os.chmod(fp, 0o444)
         os.chmod(dest, 0o555)
+    # Bind the systemd instance to this app's dedicated numeric UID/GID.
+    if os.geteuid() == 0:
+        dropin = paths.under(root, f"etc/systemd/system/bigos-app@{man.app_id}.service.d/user.conf")
+        dropin.parent.mkdir(parents=True, exist_ok=True)
+        dropin.write_text(f"[Service]\nUser={uid}\nGroup={uid}\n")
+        os.chmod(dropin, 0o644)
     state = accounts.state_dir(man.app_id, root)
     state.mkdir(parents=True, exist_ok=True)
     if os.geteuid() == 0:

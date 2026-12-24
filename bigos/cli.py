@@ -66,6 +66,18 @@ def cmd_sandbox_plan(ns) -> int:
     return 0
 
 
+def cmd_storage(ns) -> int:
+    from . import storage
+    if ns.op == "prepare":
+        cfg = storage.load_device_storage(ns.device) if ns.device else {"fscrypt": False, "fscrypt_key_source": "passcoded vault"}
+        path = storage.prepare_app_state(ns.app, int(ns.uid), root=ns.root, fscrypt=bool(cfg.get("fscrypt")))
+        print(json.dumps({"state": str(path), "fscrypt": bool(cfg.get("fscrypt"))}))
+    elif ns.op == "unlock":
+        cfg = storage.load_device_storage(ns.device)
+        print(json.dumps(storage.unlock_app_state(cfg, ns.path, dry_run=ns.dry_run), indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="bigos", description="bigOS security spine tools")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -96,6 +108,16 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--manifest")
     sp.add_argument("--pubkey-dir")
     sp.set_defaults(func=cmd_sandbox_plan)
+
+    st = sub.add_parser("storage")
+    st.add_argument("op", choices=["prepare", "unlock"])
+    st.add_argument("--device")
+    st.add_argument("--app")
+    st.add_argument("--uid", type=int, default=20000)
+    st.add_argument("--path")
+    st.add_argument("--root", default="/")
+    st.add_argument("--dry-run", action="store_true")
+    st.set_defaults(func=cmd_storage)
 
     au = sub.add_parser("audit")
     au.set_defaults(func=lambda ns: audit_credentials.main([]))

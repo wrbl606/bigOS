@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .mediad import DEFAULT_SOCKET, MediadIPC, MediaPolicy, validate_player_name
 
-LOCK_MARKER = "/run/bigos/locked"
+LOCK_MARKER = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "bigos-locked")
 
 
 def _run(cmd: list[str], timeout: float = 2.0) -> str:

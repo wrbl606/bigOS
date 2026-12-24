@@ -8881,11 +8881,24 @@ static void ui_sound(struct zt_server *server, enum ui_sound sound) {
 	sendto(server->key_sound_fd, packet, sizeof(packet), MSG_DONTWAIT, (struct sockaddr *)&addr, sizeof(addr));
 }
 
+/* bigOS: tell bigos-mediad whether the shell is locked (host-only marker). */
+static void bigos_locked_marker(const struct zt_server *server) {
+	char path[256];
+	runtime_file(path, sizeof(path), "bigos-locked");
+	if (server->locked) {
+		FILE *f = fopen(path, "w");
+		if (f) { fputs("1\n", f); fclose(f); }
+	} else {
+		unlink(path);
+	}
+}
+
 static void lock(struct zt_server *server) {
 	if (server->width == 0 || !server->lock_enabled) {
 		return;
 	}
 	server->locked = true;
+	bigos_locked_marker(server);
 	server->switcher = false;
 	server->switch_t = 0.0f;
 	animate(server, &server->switch_t, 0.0f, 1, 0, true);
@@ -16127,6 +16140,7 @@ static void lock_open(struct zt_server *server) {
 	explicit_bzero(server->pc_typed, sizeof(server->pc_typed));
 	wl_event_source_timer_update(server->pc_tick_timer, 0);
 	server->locked = false;
+	bigos_locked_marker(server);
 	server->unlock_ms = now_ms() | 1;
 	if (!server->boot_logo_done) {
 		char marker[256];
@@ -24376,6 +24390,7 @@ static void server_new_output(struct wl_listener *listener, void *data) {
 
 	/* Lockscreen starts above the screen, off the top */
 	server->locked = true;
+	bigos_locked_marker(server);
 	server->switcher = false;
 	server->switch_t = 0.0f;
 	server->lock_y = (float)-server->height;
