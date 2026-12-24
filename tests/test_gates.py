@@ -76,6 +76,24 @@ class GateTests(unittest.TestCase):
         self.assertIn("--profile=prod", release)
 
 
+class StartingGuideTests(unittest.TestCase):
+    def test_starting_guides_document_build_configuration(self):
+        readme = (ROOT / "README.md").read_text()
+        guide = (ROOT / "installer/README.md").read_text()
+        for text in (readme, guide):
+            self.assertIn("libarchive-tools", text)
+            self.assertIn("mtools", text)
+            self.assertIn("qemu-user-static", text)
+            self.assertIn("binfmt", text)
+            self.assertIn("apparmor_restrict_unprivileged_userns", text)
+            self.assertIn("subuid", text)
+        self.assertIn("scripts/dev/setup-binfmt-aarch64.sh", guide)
+        script = ROOT / "scripts/dev/setup-binfmt-aarch64.sh"
+        self.assertTrue(script.exists())
+        self.assertIn("binfmt_misc/register", script.read_text())
+        self.assertIn("--profile=prod", guide)
+
+
 class ProvisioningSourceTests(unittest.TestCase):
     def test_build_stage_has_no_default_accounts(self):
         src = (ROOT / "installer/ztos_installer/build.py").read_text()
