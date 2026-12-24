@@ -12,7 +12,7 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 IMG=${1:-$ROOT/out/arch-root.img}
 CHUNK=${2:-256}
-PART=/dev/sda25
+PART=/dev/block/sda25
 BY=/dev/block/platform/11120000.ufs/by-name/USERDATA
 TMP=$(mktemp -d)
 

@@ -77,7 +77,7 @@ class DeviceContractTests(unittest.TestCase):
         script = ROOT / "scripts/flash-root-adb.sh"
         self.assertTrue(script.is_file())
         self.assertIn("adb push", script.read_text())
-        self.assertIn("/dev/sda25", script.read_text())
+        self.assertIn("/dev/block/sda25", script.read_text())
         backup = ROOT / "scripts/backup-starlte.sh"
         self.assertTrue(backup.is_file())
         self.assertIn("BOOT RECOVERY EFS", backup.read_text())
