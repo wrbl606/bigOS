@@ -199,7 +199,7 @@ def install_phone(root_image: Path, ask) -> None:
             say("using the prebuilt boot image (prebuilts/boot/ztos-starlte-boot.img)")
             boot.parent.mkdir(exist_ok=True)
             shutil.copy(ROOT / "prebuilts" / "boot" / "ztos-starlte-boot.img", boot)
-    elif not boot.exists() or ask("Build ztOS's boot image again? (no: use the one already built)"):
+    elif not boot.exists() or ask("Build ztOS's boot image again? (no: use the one already built)", default=False):
         say("building the boot image (kernel, drivers, start-up program)")
         subprocess.run([str(ROOT / "scripts" / "build-boot.sh"), "ztos-boot", "--fallback", "recovery",
                         "--power", "--touch", "--cpufreq", "--gpu", "--decon", "--wlan"], check=True)
