@@ -12,10 +12,10 @@ step "adding the Galaxy S9 device layer"
 
 # ztOSIAL: the manifest and the S9's backends
 install -d "$R/vendor/ztos"
-cp -a "$D/vendor/ztos/." "$R/vendor/ztos/"
+cp -a --no-preserve=ownership "$D/vendor/ztos/." "$R/vendor/ztos/"
 chown -R 0:0 "$R/vendor"
 
-cp -a "$D/overlay/." "$R/"                   # the phone's own: charger, panel, sensor hub, modem, sleep
+cp -a --no-preserve=ownership "$D/overlay/." "$R/"                   # the phone's own: charger, panel, sensor hub, modem, sleep
 if [ -f "$R/etc/fstab" ]; then
 	sed -i 's/\([[:space:]]\)default\([,[:space:]]\)/\1defaults\2/g' "$R/etc/fstab"
 fi

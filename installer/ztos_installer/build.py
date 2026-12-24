@@ -227,7 +227,16 @@ umask 022
 cpin() { cp -a --no-preserve=ownership "$@"; }
 # Everything outside /home and /var must be root's: a directory another user
 # owns is a way into root's files. Checked before the root is packed.
+fix_root_owned() {
+	# Overlay copies can carry the checkout owner when the build runs as real
+	# root (without a user namespace): normalize everything outside the
+	# user/volatile trees to root before the ownership gate.
+	find "$R" -xdev \( -path "$R/home" -o -path "$R/var" -o -path "$R/run" -o -path "$R/tmp" \
+		-o -path "$R/proc" -o -path "$R/sys" -o -path "$R/dev" \) -prune \
+		-o -exec chown -h 0:0 {} + 2>/dev/null || true
+}
 check_root_owned() {
+	fix_root_owned
 	bad=$(find "$R" -xdev \( -path "$R/home" -o -path "$R/var" -o -path "$R/run" -o -path "$R/tmp" \
 		-o -path "$R/proc" -o -path "$R/sys" -o -path "$R/dev" \) -prune -o -type d ! -uid 0 -print | head -20)
 	if [ -n "$bad" ]; then

@@ -2,8 +2,8 @@
 # $R (the root), $DEVSRC (this folder), $STAGEDIR, and ch (run in the root).
 # Everything the emulator needs that the GSI does not have.
 install -d "$R/vendor/ztos"
-cp -a "$DEVSRC/vendor/ztos/." "$R/vendor/ztos/"
-[ -d "$DEVROOT/os/overlay-qemu" ] && cp -a "$DEVROOT/os/overlay-qemu/." "$R/"
+cp -a --no-preserve=ownership "$DEVSRC/vendor/ztos/." "$R/vendor/ztos/"
+[ -d "$DEVROOT/os/overlay-qemu" ] && cp -a --no-preserve=ownership "$DEVROOT/os/overlay-qemu/." "$R/"
 cat > "$R/etc/fstab" <<'FSTAB'
 # ztOS in QEMU
 PARTLABEL=ztos-root  /          ext4  rw,relatime  0 1
