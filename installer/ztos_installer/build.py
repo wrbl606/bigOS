@@ -451,6 +451,8 @@ for u in greetd NetworkManager systemd-resolved systemd-pstore ztos-pstore-keep 
 done
 # bigos-mediad is a user unit for the shell session; enable it globally.
 ch systemctl --global enable bigos-mediad.service > /dev/null 2>&1 || true
+mkdir -p "$R/etc/systemd/user/default.target.wants"
+ln -sf ../bigos-mediad.service "$R/etc/systemd/user/default.target.wants/bigos-mediad.service"
 # /run/bigos is the host-only broker/worker socket directory (group-writable by
 # the shell user; app UIDs are not members).
 install -Dm644 /dev/stdin "$R/etc/tmpfiles.d/bigos.conf" <<TMPFILES
