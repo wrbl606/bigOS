@@ -1,0 +1,7 @@
+# Kernel patch queue applied to mainline 7.1 for starlte (device-local only).
+# Each line is a patch script/patch relative to the repository root.
+kernel/patch-decon-flip.py
+kernel/patch-decon-panel-io.py
+kernel/patch-decon-panel-lock.py
+kernel/patch-decon-wake.py
+kernel/s9p-decon-backlight.patch

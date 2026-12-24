@@ -19,13 +19,12 @@ from . import targets as t
 from .build import ROOT, WORK, Fail, say
 
 SSH_OPTS = ["-p", "2222", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
-            "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=10", "-o", "PreferredAuthentications=password",
-            "-o", "PubkeyAuthentication=no"]
+            "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=10"]
 
 
 class Vm:
-    def __init__(self, user: str, password: str):
-        self.user, self.password = user, password
+    def __init__(self, user: str):
+        self.user = user
         self.monitor = WORK / "qemu" / "monitor.sock"
         self.proc: subprocess.Popen | None = None
 
@@ -46,10 +45,8 @@ class Vm:
 
     # -- ssh --
     def run(self, command: str, sudo: bool = False, quiet: bool = False, timeout: int = 90) -> str:
-        env = dict(os.environ, SSH_ASKPASS=str(ROOT / "sdk" / "bin" / "ztos-askpass"), SSH_ASKPASS_REQUIRE="force",
-                   ZTOS_PASSWORD=self.password, DISPLAY=os.environ.get("DISPLAY", ":0"))
-        stdin = (self.password + "\n").encode() if sudo else None
-        r = subprocess.run(["ssh", *SSH_OPTS, f"{self.user}@127.0.0.1", command], input=stdin, env=env,
+        # Screenshots are a dev-profile boot with a provisioned admin SSH key.
+        r = subprocess.run(["ssh", *SSH_OPTS, f"{self.user}@127.0.0.1", command],
                            capture_output=True, timeout=timeout)
         if r.returncode != 0 and not quiet:
             raise Fail(f"in the emulator: {r.stderr.decode(errors='replace').strip()[:300]}")
@@ -107,10 +104,10 @@ def drag(vm: Vm, x0, y0, x1, y1, steps=8):
            "; do printf '%s\\n' \"$l\" > /run/user/$(id -u)/ztmetro.ctl; sleep 0.05; done")
 
 
-def take(out: Path, user: str = "ztos", password: str = "ztos", keep: bool = False):
+def take(out: Path, user: str = "admin", keep: bool = False):
     if not (WORK / "qemu" / "ztos-qemu.img").exists():
         raise Fail("no emulator disk: ztos build --target qemu")
-    vm = Vm(user, password)
+    vm = Vm(user)
     try:
         vm.start()
         vm.wait_ssh()
@@ -147,7 +144,7 @@ def take(out: Path, user: str = "ztos", password: str = "ztos", keep: bool = Fal
         vm.ctl("osk hide")
         vm.ctl("tap 60 722")
         time.sleep(3)
-        vm.ctl("launch /usr/local/lib/ztos/apps/com.zerone.music")
+        vm.ctl("launch ztzroovmusic")
         time.sleep(4)
         vm.shot(out / "loading.png")
         time.sleep(25)

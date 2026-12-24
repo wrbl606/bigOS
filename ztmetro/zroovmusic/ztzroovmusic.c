@@ -31,7 +31,7 @@
 #include <unistd.h>
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include "zrnmetrocore.h"
-#include "../store/json.h"
+#include "../core/json.h"
 #include "zv-icons.h"
 
 #define GREY	0x9F9F9F

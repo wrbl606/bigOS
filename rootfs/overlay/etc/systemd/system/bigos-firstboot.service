@@ -1,0 +1,27 @@
+[Unit]
+Description=bigOS first-boot passcode provisioning (no default credentials)
+DefaultDependencies=no
+After=local-fs.target zrn-passcoded.service
+Wants=zrn-passcoded.service
+Before=greetd.service
+ConditionPathExists=!/var/lib/bigos/provisioned
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bigos-firstboot
+# The wizard forces a passcode before the normal shell is launched.
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TimeoutStartSec=0
+RemainAfterExit=yes
+NoNewPrivileges=no
+ProtectSystem=strict
+ReadWritePaths=/var/lib/bigos /var/lib/zrn-passcode /run /etc/bigos
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

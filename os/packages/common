@@ -1,5 +1,6 @@
-# ztOS: the packages every ztOS system carries (Arch Linux ARM names).
+# bigOS: packages every image carries (Arch Linux ARM names).
 # One per line; '#' starts a comment.
+# Package version floors are enforced from packaging/floors.toml during build.
 
 # the system
 base
@@ -19,6 +20,17 @@ rtkit
 pipewire-pulse
 pipewire-alsa
 wireplumber
+libcryptsetup
+libseccomp
+minisign
+python-gobject
+
+# security spine: sandbox, filtered D-Bus proxy, portals
+bubblewrap
+xdg-dbus-proxy
+xdg-desktop-portal
+xdg-desktop-portal-gtk
+xdg-desktop-portal-wlr
 
 # the session: greetd starts ztMETRO, the only shell ztOS has
 greetd
@@ -35,7 +47,6 @@ gdk-pixbuf2
 # djxl: Settings turns GNOME's .jxl backgrounds into PNG (librsvg does .svg)
 libjxl
 # the Secret Service (org.freedesktop.secrets) for apps that keep secrets
-# (ZapFast, browsers, mail): opened with the lock passcode by zrn-keyring
 gnome-keyring
 gcr
 gcr-4
@@ -54,38 +65,29 @@ gst-plugins-bad
 gst-libav
 gst-plugin-pipewire
 
+# Flutter Linux GTK embedder runtime (official embedder; no flutter-pi/EmbeddedLinux)
+gtk3
+glib2
+libepoxy
+mesa-utils
+
 # to build ztMETRO and its apps inside the image (and for developers after)
 base-devel
 wayland-protocols
 git
 
-# zrn-sdk: libzrnui, zrn-exec, and what its apps link (every one named, none assumed)
+# zrn-sdk / native media helpers (no PySide6, no shared zygote)
 wayland freetype2 harfbuzz fontconfig libpng libglvnd
 python-cryptography
 libsodium openssl sqlite zlib curl systemd-libs
 
-# the SDK: apps in Python and Qt
+# media worker (Level 1): headless playback in its own UID/sandbox
 python
-pyside6
-qt6-svg
-
-# prebuilt apps
-yt-dlp
 mpv
+yt-dlp
 cava
+
+# CLI utilities
+gnome-terminal
 nodejs
 npm
-gnome-terminal
-
-# Android apps: Waydroid (the GSI ships its recipe; ztos-waydroid-images fetches
-# and strips the pinned Android 13 image at first boot), with what its scripts use
-waydroid
-lxc
-python-gbinder
-nftables
-dnsmasq
-python-dbus
-python-gobject
-curl
-unzip
-e2fsprogs

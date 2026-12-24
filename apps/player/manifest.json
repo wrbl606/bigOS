@@ -1,0 +1,14 @@
+{
+  "app_id": "com.bigos.player",
+  "name": "bigOS Player",
+  "version": "0.1.0",
+  "entrypoint": "build/linux/x64/release/bundle/bigos_player",
+  "bundle": ".",
+  "capabilities": [
+    "display.window",
+    "media.control",
+    "portal.filechooser",
+    "notifications"
+  ],
+  "description": "Flutter Linux GTK embedder UI; playback is owned by the headless sandboxed worker."
+}

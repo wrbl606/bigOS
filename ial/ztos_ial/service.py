@@ -20,6 +20,7 @@ from . import BUS_NAME, INTERFACES, PREFIX, object_path  # noqa: E402
 from . import manifest as manifests  # noqa: E402
 from .backends import Backend, NotSupported  # noqa: E402
 from .backends import generic  # noqa: E402
+from .policy import PeerPolicy  # noqa: E402
 
 SPEC_DIRS = [os.environ.get('ZTOS_IAL_SPEC', ''), '/usr/share/ztos-ial/spec',
              str(pathlib.Path(__file__).resolve().parent.parent / 'spec')]
@@ -79,8 +80,9 @@ class Device(Backend):
 
 
 class Service:
-    def __init__(self):
+    def __init__(self, policy=None):
         self.manifest = manifests.load()
+        self.policy = policy or PeerPolicy()
         self.backends = {}
         self.info = {}
         self.last = {}
@@ -129,6 +131,9 @@ class Service:
 
     def _get(self, name):
         def get(connection, sender, path, interface, prop):
+            if not self.policy.authorize_sender(connection, sender, name, prop, is_property=True):
+                log(f'denied property read {name}.{prop} from {(sender or "unknown")}')
+                return None
             try:
                 return self._variant(name, prop, self._values(name)[prop])
             except Exception:
@@ -142,6 +147,11 @@ class Service:
             # who is calling, for a backend that ties what it holds to the
             # caller's lifetime (Sleep1's inhibitors on the S9)
             backend.sender, backend.connection = sender, connection
+            if not self.policy.authorize_sender(connection, sender, name, method, is_property=False):
+                log(f'denied method call {name}.{method} from {(sender or "unknown")}')
+                invocation.return_dbus_error('org.ztos.ial.Error.PermissionDenied',
+                                             'caller lacks delegated ztOSIAL capability')
+                return
             try:
                 result = backend.call(method, params.unpack())
                 out = self.info[name].lookup_method(method).out_args

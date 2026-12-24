@@ -28,7 +28,7 @@
  */
 #include <glib.h>
 #include <glib/gstdio.h>
-#include "../store/json.h"
+#include "../core/json.h"
 
 #define WG_UA		"ztOS-Settings/1.0 (wallpaper download)"
 #define WG_MAX		240

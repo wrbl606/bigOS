@@ -1,0 +1,13 @@
+{
+  "app_id": "com.bigos.media.worker",
+  "name": "bigOS media worker",
+  "version": "0.1.0",
+  "entrypoint": "main.py",
+  "bundle": ".",
+  "worker": true,
+  "capabilities": [
+    "audio.playback",
+    "media.player"
+  ],
+  "description": "Headless background playback worker in its own app UID; survives UI teardown."
+}

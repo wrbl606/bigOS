@@ -66,23 +66,28 @@ for t in sleep suspend hibernate hybrid-sleep suspend-then-hibernate; do
 done
 touch "$R/etc/zboot-firstboot"
 
-# the stock image's user, alarm, is the phone's (zboot-firstboot fills in
-# the unit drop-ins, greetd and sudoers from this)
-IFS=: read -r _ _ uid gid _ home _ < <(grep '^alarm:' "$R/etc/passwd")
+# Security-first provisioning: no default password, root locked, no bundled
+# authorized_keys. The legacy alarm account is renamed to the shell user and
+# locked; admin key provisioning stays dev-only and explicit.
+sed -i 's/^root:[^:]*:/root:!:/' "$R/etc/shadow"
+if grep -q '^alarm:' "$R/etc/passwd"; then
+	sed -i 's/^alarm:/bigos:/' "$R/etc/passwd" "$R/etc/shadow" "$R/etc/group"
+	OLD_HOME=$(awk -F: '$1=="alarm"{print $6}' "$R/etc/passwd")
+	[ -n "$OLD_HOME" ] && [ -d "$R$OLD_HOME" ] && mv "$R$OLD_HOME" "$R/home/bigos"
+	[ -n "$OLD_HOME" ] && sed -i "s|$OLD_HOME|/home/bigos|g" "$R/etc/passwd"
+fi
+sed -i 's/^bigos:[^:]*:/bigos:!:/' "$R/etc/shadow"
+find "$R" -type f -name authorized_keys -delete 2>/dev/null || true
 install -Dm644 /dev/stdin "$R/etc/ztos/user.conf" <<USERCONF
-ZTOS_USER=alarm
-ZTOS_UID=$uid
-ZTOS_GID=$gid
-ZTOS_HOME=$home
+ZTOS_USER=bigos
+ZTOS_UID=1000
+ZTOS_GID=1000
+ZTOS_HOME=/home/bigos
 USERCONF
-
-if [ -s "$KEY" ]; then
-	for home in "$R/root" "$R/home/alarm"; do
-		install -d -m 700 "$home/.ssh"
-		install -m 600 "$KEY" "$home/.ssh/authorized_keys"
-	done
-	chown -R "$uid:$gid" "$R/home/alarm/.ssh"
-	chown -R 0:0 "$R/root/.ssh"
+if [ "${BIGOS_PROFILE:-prod}" = dev ] && [ -s "$KEY" ]; then
+	mkdir -p "$R/etc/bigos" "$R/home/admin/.ssh"
+	printf 'dev\n' > "$R/etc/bigos/profile"
+	install -m 600 "$KEY" "$R/home/admin/.ssh/authorized_keys"
 fi
 EOS
 

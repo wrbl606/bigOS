@@ -33,7 +33,14 @@ arg() {
 	sed -n "s/.*\b$1=\([^ ]*\).*/\1/p" /proc/cmdline
 }
 
-log "===== zboot on $(uname -r), $(cat /proc/device-tree/model 2>/dev/null) ====="
+# bigOS profile: prod is the default. Unauthenticated USB telnet and the
+# password SDK are only built/armed with --profile=dev; see overview.md.
+PROFILE=$(arg bigos.profile)
+[ -n "$PROFILE" ] || PROFILE=$(arg zboot.profile)
+[ -n "$PROFILE" ] || PROFILE=prod
+case "$PROFILE" in dev|prod) ;; *) log "unknown profile '$PROFILE': using prod"; PROFILE=prod ;; esac
+
+log "===== zboot on $(uname -r), $(cat /proc/device-tree/model 2>/dev/null), profile=$PROFILE ====="
 log "cpus online: $(cat /sys/devices/system/cpu/online)  mem: $(awk '/MemTotal/{printf "%d MB", $2/1024}' /proc/meminfo)"
 
 # --- deadman ------------------------------------------------------------------
@@ -74,7 +81,13 @@ late_deadman() {
 }
 
 # --- USB: NCM network + ACM serial, telnet on 172.16.42.1 ----------------------
+# Only the dev profile brings up the unauthenticated rescue network/telnet.
+# Production images omit it entirely (port 23 closed, no udhcpd).
 usb_up() {
+	if [ "$PROFILE" != dev ]; then
+		log "usb: profile=$PROFILE: unauthenticated USB telnet/rescue disabled"
+		return 0
+	fi
 	mount -t configfs none /sys/kernel/config 2>/dev/null
 	g=/sys/kernel/config/usb_gadget/zboot
 	[ -d "$g" ] && return 0
@@ -116,8 +129,12 @@ usb_up() {
 		option lease 3600
 	EOF
 	udhcpd /etc/udhcpd.conf
-	telnetd -l /bin/sh -p 23
-	log "usb: $udc bound, telnet on 172.16.42.1"
+	if [ "$PROFILE" = dev ]; then
+		telnetd -l /bin/sh -p 23
+		log "usb: $udc bound, dev telnet on 172.16.42.1"
+	else
+		log "usb: $udc bound (prod: telnet omitted)"
+	fi
 }
 
 rescue() {
@@ -131,7 +148,7 @@ rescue() {
 	done
 }
 
-# Bring USB up before anything that may fail: it is the way in.
+# Bring USB up before anything that may fail: it is the way in (dev only).
 usb_up
 
 [ "$(arg zboot.rescue)" = 1 ] && rescue "requested on the command line"

@@ -1,29 +1,17 @@
 #!/bin/sh
-# What greetd starts: the ztMETRO session, the only one ztOS has. The log is
-# kept for one run back.
+# What greetd starts: the ztMETRO session (the only shell bigOS has).
 [ -f /etc/ztos/session.env ] && . /etc/ztos/session.env
 state=${XDG_STATE_HOME:-$HOME/.local/state}
-mkdir -p "$state/ztos"
-log=$state/ztmetro.log
+mkdir -p "$state/bigos"
+log=$state/bigos/ztmetro.log
 [ -f "$log" ] && mv "$log" "$log.1"
-runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 
-# The warm runtime of SDK apps (Qt loaded once, apps forked from it), up
-# before the first tap: no app waits for Qt to load.
-z=$HOME/.local/share/ztos/zygote.py
-if [ -f "$z" ]; then
-	(sleep 3; XDG_RUNTIME_DIR=$runtime setsid python3 -I "$z" > "$state/ztos/zygote.log" 2>&1 < /dev/null &) &
-fi
+# Trusted media broker runs as the shell user's service; playback itself lives
+# in a separate per-app UID worker so UI teardown never stops audio.
+systemctl --user start bigos-mediad.service >/dev/null 2>&1 || true
 
-# The first time: the welcome, once Start is up.
-welcome=/usr/local/lib/ztos/apps/os.ztos.welcome
-if [ ! -f "$HOME/.config/ztos/welcomed" ] && [ -x "$welcome" ]; then
-	(sleep 5; [ -p "$runtime/ztmetro.ctl" ] && printf 'launch %s\n' "$welcome" > "$runtime/ztmetro.ctl") &
-fi
-
-# A tablet's accelerometer (iio-sensor-proxy) for the turn, where the phone's
-# ztoscsf-sensord is not there (zrn-iio-orient: devices that ship it); it
-# waits for the shell's control pipe itself.
+# A tablet's accelerometer (ii-sensor-proxy) for the turn, where the phone's
+# ztoscsf-sensord is not there.
 if [ ! -e /run/ztoscsf-sensord.ctl ] && command -v zrn-iio-orient >/dev/null 2>&1; then
 	pkill -x zrn-iio-orient 2>/dev/null; pkill -x monitor-sensor 2>/dev/null
 	setsid zrn-iio-orient </dev/null >/dev/null 2>&1 &

@@ -1,0 +1,6 @@
+#!/bin/sh
+# bigOS first-boot passcode provisioning. No default account password exists;
+# the normal shell stays blocked until this writes /var/lib/bigos/provisioned.
+set -eu
+export PYTHONPATH=/usr/local/lib${PYTHONPATH:+:$PYTHONPATH}
+exec python3 -m bigos.firstboot "$@"

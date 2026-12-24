@@ -1,0 +1,19 @@
+[Unit]
+Description=bigOS declarative crash-loop guard (driver-guards.toml)
+After=local-fs.target
+Before=systemd-modules-load.service
+ConditionPathExists=/vendor/ztos/device.toml
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bigos-hwguard start
+RemainAfterExit=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib /run
+CapabilityBoundingSet=CAP_SYS_MODULE
+AmbientCapabilities=CAP_SYS_MODULE
+
+[Install]
+WantedBy=multi-user.target

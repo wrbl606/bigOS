@@ -9,11 +9,11 @@ PHONE=${PHONE:-172.16.42.1} HOST=${HOST:-172.16.42.2} PORT=5581
 tar cf "$ROOT/build/ztm.tar" -C "$ROOT/ztmetro" --exclude=ref .
 timeout 25 socat -u "OPEN:$ROOT/build/ztm.tar" "TCP-LISTEN:$PORT,bind=$HOST,reuseaddr" &
 sleep 1
-timeout 240 "$ROOT/scripts/ssh-pw.py" alarm alarm "$PHONE" \
+timeout 240 "$ROOT/scripts/dev/ssh-pw.py" alarm alarm "$PHONE" \
 	"mkdir -p ~/ztmetro && cd ~/ztmetro && cat < /dev/tcp/$HOST/$PORT | tar xf - 2>/dev/null; make 2>&1 | grep -E 'error|warning: |Error' | head -40; ls -l ztmetro"
 wait || true
-timeout 60 "$ROOT/scripts/ssh-pw.py" alarm alarm,root "$PHONE" \
+timeout 60 "$ROOT/scripts/dev/ssh-pw.py" alarm alarm,root "$PHONE" \
 	"su -c 'make -s -C /home/alarm/ztmetro install && ls -l /usr/local/bin/ztmetro'" | tail -1
 if [ "${1:-}" = --start ]; then
-	timeout 40 "$ROOT/scripts/ssh-pw.py" alarm alarm,root "$PHONE" "su -c 'zboot-session ztmetro | tail -1'"
+	timeout 40 "$ROOT/scripts/dev/ssh-pw.py" alarm alarm,root "$PHONE" "su -c 'zboot-session ztmetro | tail -1'"
 fi

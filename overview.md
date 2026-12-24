@@ -41,7 +41,7 @@ Build in strict levels—never add later-level features until earlier security g
   1. **Admin:** Separate maintenance account, SSH key-only (`PasswordAuthentication no`, `PermitRootLogin no`), `Defaults tty_tickets` + short `sudo` timeout, no `docker` group; `sshd` disabled in `--profile=prod`.
   2. **Shell user (UID 1000):** Runs `ztMETRO` + trusted brokers (`bigos-mediad`), **NOT** in `wheel`, `sudo`, or `docker`. Replace `/etc/polkit-1/rules.d/50-zboot-nm.rules` with action-specific polkit rules.
   3. **Per-app UIDs (`20000+`):** Dedicated UID per app; private state under `/var/lib/bigos/apps/<app_id>/` (pre-aligned for future `fscrypt`). Plan read-only `/usr`.
-- **Profile gating:** Gate unauthenticated initramfs USB `telnet 172.16.42.1` (`scripts/psh.py`) and password SDK scripts (`$ZTOS_PASSWORD`, `$ZTOS_ROOT_PASSWORD`, `scripts/ssh-pw.py`) strictly behind `--profile=dev`. Omit them from `--profile=prod`.
+- **Profile gating:** Gate unauthenticated initramfs USB `telnet 172.16.42.1` (`scripts/dev/psh.py`) and password SDK scripts (`$ZTOS_PASSWORD`, `$ZTOS_ROOT_PASSWORD`, `scripts/dev/ssh-pw.py`) strictly behind `--profile=dev`. Omit them from `--profile=prod`.
 - **Lock-on-boot:** Keep `greetd` `[initial_session]` autologin (`zboot-session`) paired with `ztMETRO` booting straight into the lock screen whenever a passcode is configured.
 
 ### App Sandbox & IPC Spine

@@ -8,5 +8,5 @@ for f in "$@"; do cp "$f" "$T/"; done
 tar cf "$T.tar" -C "$T" .
 timeout 30 socat -u "OPEN:$T.tar" "TCP-LISTEN:$PORT,bind=$HOST,reuseaddr" &
 sleep 1
-timeout 40 "$ROOT/scripts/ssh-pw.py" alarm "${ZT_PW:-alarm}" "$PHONE" "mkdir -p /tmp/zrn && cat < /dev/tcp/$HOST/$PORT | tar xf - -C /tmp/zrn 2>/dev/null; ls /tmp/zrn | tr '\n' ' '"
+timeout 40 "$ROOT/scripts/dev/ssh-pw.py" alarm "${ZT_PW:-alarm}" "$PHONE" "mkdir -p /tmp/zrn && cat < /dev/tcp/$HOST/$PORT | tar xf - -C /tmp/zrn 2>/dev/null; ls /tmp/zrn | tr '\n' ' '"
 wait || true; rm -f "$T.tar"

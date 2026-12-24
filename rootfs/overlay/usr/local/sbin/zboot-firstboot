@@ -1,5 +1,7 @@
 #!/bin/sh
 # Runs once: everything the image build could not do without running target code.
+# Identity provisioning is done at build (locked accounts, zero defaults); the
+# passcode wizard runs separately in bigos-firstboot.service before greetd.
 set -eu
 
 dev=$(findmnt -no SOURCE /)
@@ -11,16 +13,9 @@ blocks=$(( $(blockdev --getsize64 "$dev") / 4096 - 256 ))
 resize2fs "$dev" "$blocks"
 pacman-key --init
 pacman-key --populate archlinuxarm
-# The phone's user: the installer names it in /etc/ztos/user.conf; an image
-# made without it (scripts/build-arch-root.sh) gets the user with UID 1000.
-# Then what cannot read the file (unit drop-ins, greetd, sudoers, polkit).
-# Neither stops the first boot: without a user there is nothing to name.
-. /usr/lib/ztos/user.sh
-if [ ! -s /etc/ztos/user.conf ] && [ -n "$ZTOS_USER" ]; then
-	mkdir -p /etc/ztos
-	printf 'ZTOS_USER=%s\nZTOS_UID=%s\nZTOS_GID=%s\nZTOS_HOME=%s\n' \
-		"$ZTOS_USER" "$ZTOS_UID" "$ZTOS_GID" "$ZTOS_HOME" > /etc/ztos/user.conf
+# Re-derive generated drop-ins from /etc/ztos/user.conf (no default user).
+if [ -s /etc/ztos/user.conf ]; then
+	/usr/local/sbin/ztos-user-dropins || echo "zboot-firstboot: ztos-user-dropins failed" >&2
 fi
-/usr/local/sbin/ztos-user-dropins || echo "zboot-firstboot: ztos-user-dropins failed" >&2
 # Leave the marker in place on failure so the next boot retries.
 rm -f /etc/zboot-firstboot

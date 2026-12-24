@@ -1,0 +1,36 @@
+[Unit]
+Description=bigOS confined vendor daemon (%i)
+Documentation=file:///usr/share/doc/bigos/vendor-daemons.md
+# Only names listed in the device.toml [vendor].daemons may be started.
+ConditionPathExists=/vendor/ztos/device.toml
+After=local-fs.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+ExecStart=/usr/local/libexec/bigos-vendor-daemon %i
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ReadOnlyPaths=/vendor /run/zrn-android-root
+# Writable device-private state only (never SYSTEM/VENDOR/EFS).
+StateDirectory=bigos-vendor-%i
+StateDirectoryMode=0700
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

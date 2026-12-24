@@ -5884,7 +5884,7 @@ static void draw_tile(struct zt_server *server, int i) {
  *
  * Any program can give an app's tile live content, without a notification:
  * a "signal" for the tile. The tile is found by a key: the last element of
- * its command ("ztsettings", "com.zerone.music"), or for an Android app the
+ * its command ("ztsettings", "com.bigos.music"), or for an Android app the
  * package (a command "ztos-android launch com.spotify.music ..."). A signal
  * is lines of key=value:
  *

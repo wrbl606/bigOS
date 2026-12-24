@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -33,7 +34,6 @@ TARBALLS = {
                "https://geo.mirror.pkgbuild.com/iso/latest/archlinux-bootstrap-x86_64.tar.zst"),
 }
 TARBALL, TARBALL_URL = TARBALLS["aarch64"]
-SDK = ROOT / "sdk"
 PKGCACHE = ROOT / "build" / "pkg-cache"
 # Arch's edk2-aarch64 package; the Nix development shell exports ZTOS_EDK2
 # with the same QEMU_EFI.fd from nixpkgs.
@@ -47,13 +47,56 @@ class Fail(Exception):
 @dataclass
 class Settings:
     target: str = "qemu"            # qemu | starlte | gsi (the generic system alone, as a tarball)
-    user: str = "ztos"
-    password: str = "ztos"
-    hostname: str = "ztos"
+    user: str = "bigos"             # shell user (UID 1000), never sudo/wheel/docker
+    admin_user: str = "admin"       # separate key-only maintenance account
+    password: str | None = None     # explicit dev-only shell password; prod sets passcode in firstboot
+    hostname: str = "bigos"
     timezone: str = "UTC"
     size_gb: int = 10               # the root filesystem
     fresh: bool = False             # start from the tarball again
     arch: str = ""                  # the GSI's: aarch64 (default) or x86_64; a device's is its own
+    profile: str = "prod"           # prod (default) | dev (arms rescue tools + USB telnet)
+    admin_key: str = ""             # SSH public key for the admin account (never a private key)
+    admin_key_file: str = ""        # or file containing that one public key
+    firstboot_seed: str = ""        # dev-only CI seed passcode file ("pin:1234")
+
+    def resolved_admin_key(self) -> str:
+        key = (self.admin_key or "").strip()
+        if self.admin_key_file:
+            key = Path(self.admin_key_file).read_text().strip()
+        return key
+
+    def validate(self) -> None:
+        if self.profile not in ("dev", "prod"):
+            raise Fail("profile must be dev or prod")
+        if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", self.user or ""):
+            raise Fail("shell user name must be lower-case letters, digits, - and _")
+        if self.user in ("root", "admin", "zerone", "toor", "alarm", "daemon", "bin", "nobody"):
+            raise Fail(f"forbidden shell account name {self.user!r}")
+        if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", self.admin_user or ""):
+            raise Fail("admin user name must be lower-case letters, digits, - and _")
+        if self.admin_user in ("root", self.user, "zerone", "alarm"):
+            raise Fail("admin account must be separate from shell user and not a default name")
+        if self.password is not None:
+            if self.profile != "dev":
+                raise Fail("--password is dev-only; prod images force passcode creation on first boot")
+            if len(self.password) < 8 or self.password.lower() in {
+                "zerone", "toor", "alarm", "root", "password", "bigos", "ztos", "12345678",
+            }:
+                raise Fail("explicit dev password is too weak or a known default")
+        key = self.resolved_admin_key()
+        if key:
+            if "\n" in key or "PRIVATE KEY" in key:
+                raise Fail("--admin-key takes exactly one SSH public key (never a private key)")
+            if not re.match(r"^(ssh-(ed25519|rsa|dss)|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com)\s+\S+", key):
+                raise Fail("--admin-key is not an SSH public key")
+        if self.firstboot_seed:
+            if self.profile != "dev":
+                raise Fail("--firstboot-seed is only allowed in --profile=dev")
+            seed = Path(self.firstboot_seed).read_text().strip()
+            value = seed.split(":", 1)[1] if ":" in seed else seed
+            if len(value) < 4 or not re.fullmatch(r"[\x21-\x7e]+", value):
+                raise Fail("firstboot seed must be a non-trivial PIN/passphrase")
 
     @property
     def machine(self) -> str:
@@ -142,29 +185,10 @@ def fetch_tarball(arch: str = "aarch64"):
     tmp.replace(TARBALL)
 
 
-def build_apps(stage: Path, arch: str = "aarch64"):
-    """Build the selected default system apps for the system's architecture."""
-    out = stage / "apps"
-    # A reused staging directory must not keep apps removed from the defaults.
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True, exist_ok=True)
-    sys.path.insert(0, str(SDK))
-    from ztos_sdk import cli as sdk
-    projects = (OS / "apps" / "welcome", ROOT / "apps" / "music")
-    for project in projects:
-        p = sdk.find_project(str(project))
-        python = "%d.%d" % sys.version_info[:2]
-        binary = sdk.build(p, arch, python=python)
-        shutil.copy2(binary, out / p.id)
-        shutil.copy2(project / p.icon, out / f"{p.id}.svg")
-        (out / f"{p.id}.desktop").write_text("\n".join([
-            "[Desktop Entry]", "Type=Application", f"Name={p.name}",
-            f"Comment={p.manifest['description'] or p.name}",
-            f"Exec=/usr/local/lib/ztos/apps/{p.id}",
-            f"Icon=/usr/local/share/icons/hicolor/scalable/apps/{p.id}.svg",
-            "Terminal=false", f"StartupWMClass=ztos.{p.id}", "Categories=System;", "",
-        ]))
+def floors_env() -> str:
+    """Package floor list passed to the build namespace (name min_version)."""
+    data = tomllib.loads((ROOT / "packaging" / "floors.toml").read_text())
+    return "\n".join(f"{name} {version}" for name, version in data.get("packages", {}).items())
 
 
 # The work inside the namespace, as root there. Each "step" line is what the
@@ -245,28 +269,22 @@ ch $P -Syu
 step "installing ztOS's packages (this is the long part)"
 ch $P -S --needed $PACKAGES
 
-# Ship the tested ARM64 runtime: OS installs do not compile ART or ATL.
-ATL_PACKAGES="$SRC/prebuilts/ztOSAndroidRuntimeV1/packages"
-if [ ! -f "$ATL_PACKAGES/SHA256SUMS" ]; then
-    ATL_PACKAGES="$SRC/build/atl/packages"
-fi
-if [ "$ARCH" != aarch64 ]; then
-    echo "ztOSAndroidRuntimeV1 is ARM64 only: none on $ARCH (Waydroid is the Android runtime here)"
-elif [ -f "$ATL_PACKAGES/SHA256SUMS" ]; then
-    step "installing ztOSAndroidRuntimeV1 (prebuilt ARM64 runtime)"
-    mkdir -p "$R/var/tmp/ztos-atl-packages"
-    cpin "$ATL_PACKAGES/." "$R/var/tmp/ztos-atl-packages/"
-    cp "$SRC/android/atl/install-runtime.sh" "$R/var/tmp/ztos-atl-install.sh"
-    ch bash /var/tmp/ztos-atl-install.sh /var/tmp/ztos-atl-packages
-    mkdir -p "$R/usr/local/share/ztos/android-runtime"
-    rm -rf "$R/usr/local/share/ztos/android-runtime/packages"
-    mv "$R/var/tmp/ztos-atl-packages" "$R/usr/local/share/ztos/android-runtime/packages"
-    mv "$R/var/tmp/ztos-atl-install.sh" "$R/usr/local/share/ztos/android-runtime/install-runtime.sh"
-    chown -R 0:0 "$R/usr/local/share/ztos/android-runtime"
-else
-    echo "Missing ztOSAndroidRuntimeV1; restore prebuilts/ztOSAndroidRuntimeV1 or build android/atl first" >&2
-    exit 1
-fi
+step "checking security package floors (CVE gates)"
+FLOORFILE=/tmp/bigos-floors.txt
+printf '%s\n' "$FLOORS" > "$FLOORFILE"
+while read -r fname fmin; do
+	[ -n "$fname" ] || continue
+	fhave=$(ch pacman -Q "$fname" 2>/dev/null | awk '{print $2}')
+	if [ -z "$fhave" ]; then
+		echo "missing required package $fname" >&2; exit 1
+	fi
+	fcmp=$(ch vercmp "$fhave" "$fmin")
+	if [ "$fcmp" -lt 0 ]; then
+		echo "package floor violated: $fname $fhave < $fmin" >&2; exit 1
+	fi
+	echo "floor ok: $fname $fhave >= $fmin"
+done < "$FLOORFILE"
+rm -f "$FLOORFILE"
 
 step "removing the other desktops (ztMETRO is the only shell)"
 for p in sddm gdm lightdm hyprland plasma-workspace kwin phosh phoc gnome-shell weston sway; do
@@ -281,14 +299,7 @@ sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$GSIVERSION\"/" "$R/usr/src/zto
 ch sh -c 'cd /usr/src/ztos-ial && make clean >/dev/null 2>&1; make && make install PREFIX=/usr'
 rm -rf "$R/usr/src/ztos-ial"
 
-# zrn-sdk, at a pinned commit: git checks the object name, so this is that tree.
-# ztOS apps (.zexec) need libzrnui and zrn-exec from it.
-step "installing zrn-sdk (what ztOS apps run on)"
-rm -rf "$R/usr/src/zrn-sdk"; mkdir -p "$R/usr/src/zrn-sdk"
-ch sh -c "cd /usr/src/zrn-sdk && git init -q && git fetch -q --depth 1 https://github.com/Zerone-Laboratories/zrn-sdk $ZRNSDK && git checkout -q --detach FETCH_HEAD && [ \"\$(git rev-parse HEAD)\" = $ZRNSDK ] && make install PREFIX=/usr"
-rm -rf "$R/usr/src/zrn-sdk"
-
-step "building ztMETRO and its apps"
+step "building ztMETRO (single-file wlroots 0.20 compositor)"
 rm -rf "$R/usr/src/ztmetro"; mkdir -p "$R/usr/src"
 cpin "$SRC/ztmetro" "$R/usr/src/ztmetro"
 rm -rf "$R/usr/src/ztmetro/ref"
@@ -296,15 +307,11 @@ ch sh -c 'cd /usr/src/ztmetro && make clean >/dev/null 2>&1; make -j"$(nproc)" &
 ch sh -c 'cd /usr/src/ztmetro && make install-browser'
 ch sh -c 'cd /usr/src/ztmetro && make clean >/dev/null 2>&1' || true
 
-# push messages for Android apps in both runtimes (the sudoers rule comes
-# from the user templates in the rootfs overlay)
-step "building zrn-pushd (push for Android apps)"
-rm -rf "$R/usr/src/zrn-pushd"; mkdir -p "$R/usr/src"
-cpin "$SRC/android/push" "$R/usr/src/zrn-pushd"
-ch sh -c 'cd /usr/src/zrn-pushd && make clean >/dev/null 2>&1; make && make install'
-install -Dm644 "$SRC/android/push/README.md" "$R/usr/local/share/doc/zrn-pushd/README.md"
-ch systemctl --global enable zrn-pushd.service
-rm -rf "$R/usr/src/zrn-pushd"
+step "installing bigOS security spine (no default credentials)"
+rm -rf "$R/usr/local/lib/bigos"; mkdir -p "$R/usr/local/lib/bigos"
+cpin "$SRC/bigos/." "$R/usr/local/lib/bigos/"
+find "$R/usr/local/lib/bigos" -name '__pycache__' -type d -prune -exec rm -rf {} +
+install -Dm644 "$SRC/packaging/floors.toml" "$R/usr/share/bigos/floors.toml"
 
 step "adding ztOS's files"
 cpin "$SRC/os/overlay/." "$R/"
@@ -322,68 +329,100 @@ else
 fi
 ch update-desktop-database /usr/share/applications
 
-step "adding Android (Waydroid and the recipe for its image)"
-W=$R/usr/share/ztos-waydroid
-rm -rf "$W"; install -d "$W"
-for f in install.sh strip-image.sh patch-vendor.sh patch-composer.py patch-init-wake-alarm.py prune-missing-services.py waydroid.cfg network.py recover.sh \
-		audio-recover.py launch.sh power.sh ztos-waydroid-boot README.md \
-		ztos-waydroid-network.service ztos-waydroid-session.service ztos-waydroid-boot.service \
-		ztos-waydroid-audio-reconnect.service; do
-	[ -e "$SRC/android/waydroid/$f" ] && cpin "$SRC/android/waydroid/$f" "$W/"
-done
-install -Dm755 "$SRC/android/waydroid/ztos-waydroid-images" "$R/usr/lib/ztos/ztos-waydroid-images"
-install -Dm644 "$SRC/android/waydroid/ztos-waydroid-images.service" \
-	"$R/usr/lib/systemd/system/ztos-waydroid-images.service"
-
 DEVICE_UNITS=
 if [ "$TARGET" != gsi ]; then
 	. "$DEVSRC/layer.sh"
+	if [ -f "$DEVSRC/device.toml" ]; then
+		install -Dm644 "$DEVSRC/device.toml" "$R/vendor/ztos/device.toml"
+	fi
+	for f in graphics-quirks.env driver-guards.toml kernel-patches.txt; do
+		[ -f "$DEVSRC/$f" ] && install -Dm644 "$DEVSRC/$f" "$R/vendor/ztos/$f"
+	done
 fi
 install -d "$R/usr/local/share/fonts/selawik"
 install -m644 "$SRC"/os/fonts/selawik/*.ttf "$R/usr/local/share/fonts/selawik/"
 ch fc-cache -f > /dev/null 2>&1 || true
 
-step "installing the ztOS SDK"
-rm -rf "$R/usr/local/lib/ztos-sdk"; mkdir -p "$R/usr/local/lib"
-cpin "$SRC/sdk" "$R/usr/local/lib/ztos-sdk"
-ln -sf ../lib/ztos-sdk/bin/ztos-sdk "$R/usr/local/bin/ztos-sdk"
-S=$R/etc/skel/.local/share/ztos
-install -Dm644 "$SRC/sdk/runtime/zygote.py" "$S/zygote.py"
-install -d "$S/lib/ztos"
-install -m644 "$SRC"/sdk/runtime/ztos/*.py "$S/lib/ztos/"
-ch python3 -m compileall -q /etc/skel/.local/share/ztos/lib > /dev/null || true
-
-step "installing ztOS's apps (Welcome, Music)"
-install -d "$R/usr/local/lib/ztos/apps" "$R/usr/local/share/applications" "$R/usr/local/share/icons/hicolor/scalable/apps"
-for f in "$STAGEDIR"/apps/*.desktop; do
-	id=$(basename "$f" .desktop)
-	install -m755 "$STAGEDIR/apps/$id" "$R/usr/local/lib/ztos/apps/$id"
-	install -m644 "$f" "$R/usr/local/share/applications/$id.desktop"
-	install -m644 "$STAGEDIR/apps/$id.svg" "$R/usr/local/share/icons/hicolor/scalable/apps/$id.svg"
-done
-
 if [ "$TARGET" != gsi ]; then	# the GSI has no user: its device layer's installer makes one
-step "making your account"
-if [ "$USERNAME" != alarm ] && ch id alarm > /dev/null 2>&1; then
-	ch userdel -r alarm > /dev/null 2>&1 || ch userdel alarm
-fi
-if ! ch id "$USERNAME" > /dev/null 2>&1; then
-	ch useradd -m -u 1000 -G wheel,video,audio,input -s /bin/bash "$USERNAME"
-fi
-printf '%s:%s\n' "$USERNAME" "$PASSWORD" | ch chpasswd
-ch passwd -l root > /dev/null
-install -Dm440 /dev/stdin "$R/etc/sudoers.d/10-wheel" <<'SUDO'
-%wheel ALL=(ALL:ALL) ALL
-SUDO
-if [ -d "$R/etc/sudoers.d" ]; then
-	chmod 440 "$R"/etc/sudoers.d/* 2>/dev/null || true
-	if [ "$USERNAME" != alarm ] && [ -f "$R/etc/sudoers.d/99-ztos-alarm" ]; then
-		sed -i "s/^alarm /$USERNAME /" "$R/etc/sudoers.d/99-ztos-alarm"
+step "provisioning three-tier identities (zero default passwords)"
+# Remove any legacy/default accounts and every bundled authorized_keys first.
+for old in alarm zerone; do
+	if ch id "$old" > /dev/null 2>&1; then
+		ch userdel -r "$old" > /dev/null 2>&1 || ch userdel "$old" || true
 	fi
+done
+find "$R" -type f -name authorized_keys -delete 2>/dev/null || true
+
+# Tier 2: shell user UID 1000, never in sudo/wheel/docker, locked at build time.
+if ! ch id "$USERNAME" > /dev/null 2>&1; then
+	ch useradd -m -u 1000 -U -G video,audio,input -s /bin/bash "$USERNAME"
 fi
-# The one place the system learns who its user is (user.sh, ztos_user.py and
-# ztos-user.h read it). ztos-user-dropins then writes what cannot read it:
-# greetd's config, sudoers, polkit, the user manager's drop-in.
+# Tier 1: separate maintenance account (admin), key-only SSH, no docker group.
+if ! ch id "$ADMIN_USER" > /dev/null 2>&1; then
+	ch useradd -m -u 1001 -U -G video,audio,input -s /bin/bash "$ADMIN_USER"
+fi
+ch passwd -l root > /dev/null
+ch passwd -l "$ADMIN_USER" > /dev/null
+if [ -n "$PASSWORD" ]; then
+	# Explicit --profile=dev password only; firstboot passcode still gates the shell.
+	printf '%s:%s\n' "$USERNAME" "$PASSWORD" | ch chpasswd
+else
+	ch passwd -l "$USERNAME" > /dev/null
+fi
+# The shell user is deliberately not granted sudo; only the admin account has
+# normal password-checked sudo with tty tickets and a short timeout.
+install -Dm440 /dev/stdin "$R/etc/sudoers.d/10-admin" <<SUDO
+Defaults tty_tickets
+Defaults timestamp_timeout=5
+$ADMIN_USER ALL=(ALL:ALL) ALL
+SUDO
+chmod 440 "$R"/etc/sudoers.d/* 2>/dev/null || true
+# Provision the admin authorized key only when explicitly requested by the build.
+KEYPROV=false
+if [ -n "$ADMIN_KEY" ]; then
+	KEYPROV=true
+	AHOME=$(ch getent passwd "$ADMIN_USER" | cut -d: -f6)
+	install -d -m 700 -o "$ADMIN_USER" -g "$ADMIN_USER" "$R$AHOME/.ssh"
+	printf '%s\n' "$ADMIN_KEY" > "$R$AHOME/.ssh/authorized_keys"
+	chmod 600 "$R$AHOME/.ssh/authorized_keys"
+	chown "$ADMIN_USER:$ADMIN_USER" "$R$AHOME/.ssh/authorized_keys"
+	install -Dm644 /dev/stdin "$R/etc/ssh/sshd_config.d/20-bigos-allow.conf" <<SSHALLOW
+AllowUsers $ADMIN_USER
+SSHALLOW
+fi
+# bigOS account contract and ztOS compatibility shim for the shell user only.
+install -Dm644 /dev/stdin "$R/etc/bigos/accounts.toml" <<ACCOUNTS
+schema = 1
+[shell]
+name = "$USERNAME"
+uid = 1000
+gid = 1000
+home = "/home/$USERNAME"
+groups = ["video", "audio", "input"]
+sudo = false
+wheel = false
+password = "locked"
+[admin]
+name = "$ADMIN_USER"
+uid = 1001
+gid = 1001
+home = "/home/$ADMIN_USER"
+groups = ["video", "audio", "input"]
+ssh = "key-only"
+password = "locked"
+key_provisioned = $KEYPROV
+[apps]
+base_uid = 20000
+[apps.ids]
+ACCOUNTS
+install -Dm644 /dev/stdin "$R/etc/bigos/profile" <<PROFILE
+$PROFILE
+PROFILE
+if [ -n "$FIRSTBOOT_SEED" ]; then
+	printf '%s\n' "$FIRSTBOOT_SEED" | install -Dm600 /dev/stdin "$R/etc/bigos/firstboot.seed"
+fi
+# The one place legacy helpers read the shell user; ztos-user-dropins writes
+# greetd, polkit and systemd user drop-ins from it.
 install -Dm644 /dev/stdin "$R/etc/ztos/user.conf" <<USERCONF
 ZTOS_USER=$USERNAME
 ZTOS_UID=$(ch id -u "$USERNAME")
@@ -401,18 +440,30 @@ ch locale-gen > /dev/null
 echo LANG=en_US.UTF-8 > "$R/etc/locale.conf"
 : > "$R/etc/machine-id"
 
-step "turning on ztOS's services"
+step "turning on ztOS's services and profile gates"
 # (systemd-resolved: names; NetworkManager hands it each network's DNS)
 # (systemd-pstore: the kernel log of a crash or hang is kept in /var/lib/systemd/pstore)
 # (zrnperfd: the CPU and GPU clocks from ztOSIAL's Perf1; without it the
 # GPU rests at its lowest step and ztMETRO lags)
-for u in greetd NetworkManager systemd-resolved sshd systemd-pstore ztos-pstore-keep ztoscoru ztos-update-check.timer \
-		ztos-iald zrnperfd waydroid-container ztos-waydroid-images; do
-	ch systemctl enable "$u" > /dev/null 2>&1
+for u in greetd NetworkManager systemd-resolved systemd-pstore ztos-pstore-keep ztoscoru \
+		ztos-iald zrnperfd zrn-passcoded bigos-firstboot bigos-hwguard; do
+	ch systemctl enable "$u" > /dev/null 2>&1 || true
 done
+# bigos-mediad is a user unit for the shell session; enable it globally.
+ch systemctl --global enable bigos-mediad.service > /dev/null 2>&1 || true
 for u in systemd-networkd getty@tty1; do
 	ch systemctl disable "$u" > /dev/null 2>&1 || true
 done
+if [ "$PROFILE" = dev ] && [ -n "$ADMIN_KEY" ]; then
+	ch systemctl enable sshd > /dev/null 2>&1 || true
+else
+	# Password SDK/rescue is never reachable; in prod sshd is disabled and masked.
+	ch systemctl disable sshd > /dev/null 2>&1 || true
+	rm -f "$R/etc/systemd/system/multi-user.target.wants/sshd.service"
+	if [ "$PROFILE" = prod ]; then
+		ln -sf /dev/null "$R/etc/systemd/system/sshd.service"
+	fi
+fi
 for u in $DEVICE_UNITS; do
 	ch systemctl enable "$u" > /dev/null 2>&1 || echo "(no $u)"
 done
@@ -473,13 +524,16 @@ def run_stage(s: Settings, log: Path) -> None:
     """The system, built in the namespace; its steps shown as they go."""
     s.dir.mkdir(parents=True, exist_ok=True)
     stage_dir = s.dir / "stage"
-    build_apps(stage_dir, s.machine)
+    stage_dir.mkdir(parents=True, exist_ok=True)
     mke2fs = "/usr/bin/mke2fs" if Path("/usr/bin/mke2fs").exists() else "/usr/sbin/mke2fs"
     env = {
         "ROOTFS": str(s.dir / "root"), "SRC": str(ROOT), "STAGEDIR": str(stage_dir),
         "TARGET": s.target, "ARCH": s.machine, "TARBALL": str(s.tarball),
         "OUTPUT": "tar" if s.target in TAR_TARGETS else "ext4", "PACKAGES": " ".join(packages(s.target)), "USERNAME": s.user,
-        "PASSWORD": s.password, "HOSTNAME": s.hostname, "TIMEZONE": s.timezone, "FRESH": "1" if s.fresh else "0",
+        "ADMIN_USER": s.admin_user, "ADMIN_KEY": s.resolved_admin_key(), "PROFILE": s.profile,
+        "FLOORS": floors_env(), "PASSWORD": s.password or "", "HOSTNAME": s.hostname,
+        "FIRSTBOOT_SEED": (Path(s.firstboot_seed).read_text().strip() if s.firstboot_seed else ""),
+        "TIMEZONE": s.timezone, "FRESH": "1" if s.fresh else "0",
         "ROOTIMG": str(s.dir / "root.img"), "SIZE": str(s.size_gb), "MKE2FS": mke2fs,
         "LABEL": "ZR_ARCH" if s.target == "starlte" else "ztos-root",
         "PKGCACHE": str(PKGCACHE),
@@ -609,7 +663,22 @@ def output(s: Settings) -> Path:
     return s.dir / "root.img"
 
 
+def verify_built_root(s: Settings) -> None:
+    """Run image security gates on the staged root before trusting the build."""
+    if s.target == "gsi":
+        return
+    root = s.dir / "root"
+    if not root.exists():
+        return
+    sys.path.insert(0, str(ROOT))
+    from bigos.tools import verify_floors
+    errors = verify_floors.check_image(root)
+    if errors:
+        raise Fail("security image gates failed:\n  " + "\n  ".join(errors))
+
+
 def build(s: Settings) -> Path:
+    s.validate()
     check_host(s.machine)
     fetch_tarball(s.machine)
     log = s.dir / "build.log"
@@ -617,8 +686,9 @@ def build(s: Settings) -> Path:
     if rootimg.exists() and not s.fresh:
         say(f"using existing system image: {rootimg}")
     else:
-        say(f"building ztOS for {s.target} (log: {log})")
+        say(f"building ztOS for {s.target} (profile: {s.profile}, log: {log})")
         run_stage(s, log)
+        verify_built_root(s)
     if s.target in TAR_TARGETS:
         tarball = rootimg
         digest = subprocess.run(["sha256sum", tarball.name], cwd=s.dir, check=True,

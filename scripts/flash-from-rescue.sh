@@ -12,7 +12,7 @@ IMG=${1:?image}
 PART=/dev/sda11          # RECOVERY
 HOST=172.16.42.2
 PORT=5558
-PSH=$ROOT/scripts/psh.py
+PSH=$ROOT/scripts/dev/psh.py
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 

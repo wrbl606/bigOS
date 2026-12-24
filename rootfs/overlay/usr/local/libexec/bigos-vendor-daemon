@@ -1,0 +1,19 @@
+#!/bin/sh
+# Confined launcher for proprietary vendor daemons (cbd/lhd etc).
+# Only names declared in /vendor/ztos/device.toml [vendor].daemons are allowed.
+set -eu
+name=${1:?usage: bigos-vendor-daemon NAME}
+export PYTHONPATH=/usr/local/lib${PYTHONPATH:+:$PYTHONPATH}
+exec python3 -c '
+import sys, tomllib, pathlib, subprocess, shutil
+name = sys.argv[1]
+cfg = tomllib.loads(pathlib.Path("/vendor/ztos/device.toml").read_text())
+vendor = cfg.get("vendor", {})
+if name not in vendor.get("daemons", []):
+    sys.exit(f"bigos-vendor-daemon: {name!r} is not declared by this device")
+binary = shutil.which(name)
+if not binary:
+    sys.exit(f"bigos-vendor-daemon: {name} not found")
+# The wrapper never writes SYSTEM/VENDOR/EFS; read-only root already mounted by unit.
+sys.exit(subprocess.call([binary, *sys.argv[2:]]))
+' "$name" "$@"

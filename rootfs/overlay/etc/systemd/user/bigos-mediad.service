@@ -1,0 +1,23 @@
+[Unit]
+Description=bigOS trusted media broker (MPRIS, lock-screen transport, noisy pause)
+After=pipewire.service pipewire-pulse.service wireplumber.service
+Wants=pipewire.service wireplumber.service
+
+[Service]
+Type=simple
+Environment=PYTHONPATH=/usr/local/lib
+ExecStart=/usr/local/bin/bigos-mediad
+Restart=on-failure
+RestartSec=2
+# Trusted broker: runs as the shell user, never root.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/run/bigos /var/lib/bigos/mediad
+RestrictAddressFamilies=AF_UNIX
+RestrictRealtime=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target

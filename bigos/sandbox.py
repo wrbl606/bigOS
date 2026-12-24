@@ -1,0 +1,213 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Mandatory application sandbox planner (bubblewrap + seccomp + bus proxies)."""
+from __future__ import annotations
+
+import json
+import shlex
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+from . import accounts, paths, seccomp
+from .manifest import Manifest, FORBIDDEN_BUS_NAMES
+
+
+@dataclass
+class SandboxPlan:
+    app_id: str
+    app_uid: int
+    app_gid: int
+    bundle: str
+    state: str
+    bwrap_argv_template: list[str]
+    env: dict[str, str]
+    session_proxy_argv: list[str] = field(default_factory=list)
+    system_proxy_argv: list[str] = field(default_factory=list)
+    seccomp_bytes: bytes = b""
+    scope_properties: dict[str, str] = field(default_factory=dict)
+    security_context: str = ""
+    extra_mounts: list[list[str]] = field(default_factory=list)
+
+    def bwrap_argv(self, seccomp_fd: int = -1) -> list[str]:
+        out = []
+        for item in self.bwrap_argv_template:
+            if item == "{seccomp_fd}":
+                out.append(str(seccomp_fd))
+            else:
+                out.append(item)
+        return out
+
+    def to_json(self) -> str:
+        data = asdict(self)
+        data["seccomp_len"] = len(self.seccomp_bytes)
+        data.pop("seccomp_bytes", None)
+        data["bwrap_argv"] = self.bwrap_argv(3)
+        data["security_context"] = self.security_context
+        return json.dumps(data, indent=2, sort_keys=True)
+
+
+def _proxy_argv(bus_address: str, socket_path: str, talk: tuple[str, ...], own: tuple[str, ...],
+                forbidden: set[str] | None = None) -> list[str]:
+    forbidden = forbidden if forbidden is not None else FORBIDDEN_BUS_NAMES
+    argv = ["xdg-dbus-proxy", bus_address, socket_path, "--filter"]
+    for name in talk:
+        if name in forbidden:
+            raise ValueError(f"refusing to grant forbidden bus name {name}")
+        if not name or any(ch.isspace() for ch in name):
+            raise ValueError(f"invalid bus name {name!r}")
+        argv.append(f"--talk={name}")
+    for name in own:
+        if "*" in name:
+            raise ValueError("wildcard D-Bus ownership is forbidden")
+        if name in forbidden:
+            raise ValueError(f"refusing to own forbidden bus name {name}")
+        argv.append(f"--own={name}")
+    return argv
+
+
+def plan_sandbox(manifest: Manifest, *, app_uid: int, app_gid: int | None = None,
+                 bundle: str | Path | None = None, state: str | Path | None = None,
+                 root: str | Path = "/", runtime_dir: str | Path | None = None,
+                 wayland_socket: str | Path | None = None,
+                 pipewire_socket: str | Path | None = None,
+                 bus_proxy_socket: str | Path | None = None,
+                 shell_uid: int | None = None,
+                 bwrap: str = "bwrap") -> SandboxPlan:
+    """Build the complete sandbox plan from a verified manifest.
+
+    Nothing from the caller's environment is inherited. No PulseAudio compat
+    socket is ever mounted. Only symbolic capability mappings may add D-Bus
+    talk/own rules.
+    """
+    if app_uid == 0 or app_uid < accounts.APP_UID_BASE:
+        raise ValueError("sandboxed app must use a dedicated UID >= 20000 (not root/shell)")
+    if app_gid is None:
+        app_gid = app_uid
+    app_id = manifest.app_id
+    rootp = Path(root)
+    bundle_path = Path(bundle) if bundle is not None else paths.under(root, f"{paths.APP_BUNDLES}/{app_id}")
+    state_path = Path(state) if state is not None else accounts.state_dir(app_id, root)
+    shell_uid = accounts.shell_uid(root) if shell_uid is None else shell_uid
+    runtime = Path(runtime_dir) if runtime_dir is not None else Path(f"/run/user/{shell_uid}")
+    if bus_proxy_socket is None:
+        bus_proxy_socket = Path(f"/run/bigos/proxies/{app_id}-session.sock")
+    bus_proxy_socket = Path(bus_proxy_socket)
+    if wayland_socket is None:
+        wayland_socket = runtime / "wayland-0"
+    if pipewire_socket is None:
+        pipewire_socket = runtime / "pipewire-0"
+
+    session_talk = manifest.dbus_session_talk
+    system_talk = manifest.dbus_system_talk
+    own = manifest.own_names
+
+    session_proxy: list[str] = []
+    if session_talk or own:
+        session_proxy = _proxy_argv(f"unix:path={runtime}/bus", str(bus_proxy_socket),
+                                    session_talk, own)
+    system_proxy: list[str] = []
+    if system_talk:
+        system_proxy = _proxy_argv("unix:path=/run/dbus/system_bus_socket",
+                                   f"/run/bigos/proxies/{app_id}-system.sock",
+                                   system_talk, ())
+
+    env: dict[str, str] = {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/data",
+        "XDG_RUNTIME_DIR": "/run/user/0",
+        "XDG_CONFIG_HOME": "/data/.config",
+        "XDG_CACHE_HOME": "/data/.cache",
+        "XDG_DATA_HOME": "/data/.local/share",
+        "XDG_STATE_HOME": "/data/.local/state",
+        "TMPDIR": "/tmp",
+        "LANG": "C.UTF-8",
+        "BIGOS_APP_ID": app_id,
+        "BIGOS_SANDBOX": "1",
+        "BIGOS_SECURITY_CONTEXT": f"bigos-app:{app_id}",
+        "GDK_BACKEND": "wayland",
+        "NO_AT_BRIDGE": "1",
+    }
+
+    argv: list[str] = [
+        bwrap,
+        "--die-with-parent",
+        "--new-session",
+        "--unshare-all",
+        "--cap-drop", "ALL",
+        "--disable-userns",
+        "--clearenv",
+        "--uid", "0",
+        "--gid", "0",
+        "--proc", "/proc",
+        "--dev", "/dev",
+        "--tmpfs", "/tmp",
+        "--tmpfs", "/run",
+        "--ro-bind", "/usr", "/usr",
+        "--symlink", "usr/bin", "/bin",
+        "--symlink", "usr/lib", "/lib",
+        "--symlink", "usr/lib", "/lib64",
+        "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
+        "--ro-bind-try", "/etc/localtime", "/etc/localtime",
+        "--ro-bind-try", "/etc/ssl", "/etc/ssl",
+        "--ro-bind-try", "/etc/ca-certificates", "/etc/ca-certificates",
+        "--ro-bind-try", "/etc/fonts", "/etc/fonts",
+        "--ro-bind-try", "/etc/gtk-3.0", "/etc/gtk-3.0",
+        "--ro-bind", str(bundle_path), "/app",
+        "--bind", str(state_path), "/data",
+        "--chdir", "/app",
+    ]
+    if manifest.network:
+        argv.append("--share-net")
+        argv += [
+            "--ro-bind-try", "/etc/resolv.conf", "/etc/resolv.conf",
+            "--ro-bind-try", "/etc/hosts", "/etc/hosts",
+            "--ro-bind-try", "/etc/nsswitch.conf", "/etc/nsswitch.conf",
+        ]
+    if manifest.wayland:
+        argv += ["--dir", "/run/user/0", "--bind", str(wayland_socket), "/run/user/0/wayland-0"]
+        env["WAYLAND_DISPLAY"] = "wayland-0"
+    if manifest.pipewire:
+        # Only the native PipeWire socket: NEVER the PulseAudio compat socket.
+        argv += ["--dir", "/run/pipewire", "--bind", str(pipewire_socket), "/run/pipewire/pipewire-0"]
+        env["PIPEWIRE_RUNTIME_DIR"] = "/run/pipewire"
+    if session_proxy:
+        argv += ["--dir", "/run/bigos", "--bind", str(bus_proxy_socket), "/run/bigos/bus"]
+        env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=/run/bigos/bus"
+    if system_proxy:
+        argv += ["--dir", "/run/bigos", "--dir", "/run/dbus",
+                 "--bind", f"/run/bigos/proxies/{app_id}-system.sock", "/run/dbus/system_bus_socket"]
+        env["DBUS_SYSTEM_BUS_ADDRESS"] = "unix:path=/run/dbus/system_bus_socket"
+    # Environment is explicit allow-list only.
+    for key in sorted(env):
+        argv += ["--setenv", key, env[key]]
+    # Mandatory seccomp filter is passed as an inherited fd.
+    argv += ["--seccomp", "{seccomp_fd}"]
+    argv += ["--", f"/app/{manifest.bundle}/{manifest.entrypoint}"]
+
+    filter_bytes = seccomp.build_filter()
+    return SandboxPlan(
+        app_id=app_id,
+        app_uid=app_uid,
+        app_gid=app_gid,
+        bundle=str(bundle_path),
+        state=str(state_path),
+        bwrap_argv_template=argv,
+        env=env,
+        session_proxy_argv=session_proxy,
+        system_proxy_argv=system_proxy,
+        seccomp_bytes=filter_bytes,
+        scope_properties={
+            "MemoryMax": "512M",
+            "MemorySwapMax": "0",
+            "TasksMax": "256",
+            "NoNewPrivileges": "yes",
+            "CapabilityBoundingSet": "",
+            "PrivateTmp": "yes",
+        },
+        security_context=f"bigos-app:{app_id}",
+        extra_mounts=[],
+    )
+
+
+def shell_quote_plan(plan: SandboxPlan) -> str:
+    return " ".join(shlex.quote(x) for x in plan.bwrap_argv())

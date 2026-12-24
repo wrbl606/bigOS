@@ -618,7 +618,7 @@ static bool system_glyph(const char *id, char *key, size_t key_size) {
 		{ "ztcamera.desktop", "\xee\x84\x94", 0xe114 },
 		{ "ztphotos.desktop", "\xee\x85\x98", 0xe158 },
 		{ "ztstore.desktop", "\xee\x85\x8d", 0xe14d },
-		{ "com.zerone.music.desktop", "\xee\x85\x82", 0xe142 },
+		{ "com.bigos.music.desktop", "\xee\x85\x82", 0xe142 },
 		{ "ztfiles.desktop", "\xee\x86\x88", 0xe188 },
 		{ "superscan.desktop", "\xee\x84\xa8", 0xe128 },
 		{ "ztcalendar.desktop", "\xee\x85\xa3", 0xe163 },

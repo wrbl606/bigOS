@@ -1,0 +1,32 @@
+[Unit]
+Description=bigOS sandboxed app (%i)
+Documentation=file:///usr/share/doc/bigos/sandbox.md
+After=graphical-session.target
+ConditionPathExists=/usr/lib/bigos/apps/%i/manifest.json
+
+[Service]
+Type=simple
+# bigos-appctl installs a drop-in with the dedicated numeric app UID/GID.
+# Do not add User=root or shell-user defaults here.
+ExecStart=/usr/local/bin/bigos-launch --app %i
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+MemoryMax=512M
+MemorySwapMax=0
+TasksMax=256
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+ReadWritePaths=/var/lib/bigos/apps
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

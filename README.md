@@ -1,6 +1,6 @@
-# ztOS
+# bigOS
 
-**BETA-1.3** — the ztOS GSI (0.2.3) with ztOSIAL, and the Galaxy S9 (SM-G960N / starlte) device layer.
+**Fork of ztOS** — a security-first minimal phone OS for the Galaxy S9 (starlte) with QEMU-first verification.
 What changed in each release: [CHANGELOG.md](CHANGELOG.md).
 
 ztOS is a phone operating system: the **ztMETRO** shell (Windows Phone 8.1's
@@ -14,7 +14,7 @@ S9 (starlte), and I am hoping to expand supports for more devices in the future 
 
 **To install it:** `installer/ztos` (see [installer/README.md](installer/README.md)).
 The installer lets you choose between:
-1. **Auto Download Prebuilt image and install** (fastest, uses GitHub Release images with default login `zerone` / `toor`)
+1. **Auto Download Prebuilt image and install** (zero default credentials; first boot forces passcode creation)
 2. **Build image in this PC and install** (custom user/password, builds via QEMU user emulation)
 3. **Build image in this PC and store** (builds and exports the image without flashing)
 
@@ -253,14 +253,14 @@ microSD / postmarketOS half is untouched.
 | Kernel | mainline 7.1.0 + the Exynos 9810 drivers of [SheroAbi/galaxy-s9plus-mainline-linux](https://github.com/SheroAbi/galaxy-s9plus-mainline-linux), device tree derived for starlte |
 | Userspace | Arch Linux ARM aarch64, systemd, 0 failed units, root grown to 53 G on `USERDATA` |
 | Boot | normal power-on → Arch; `reboot recovery` → TWRP; a panic or watchdog reset → TWRP |
-| Reached over | USB: `ssh alarm@172.16.42.1` (the host gets 172.16.42.2) and a serial console on `/dev/ttyACM0` |
+| Reached over | USB: admin key-only SSH when provisioned (`--profile=dev --admin-key-file`); prod disables sshd |
 | Works | all 8 cores with frequency scaling (M3 to 2704 MHz, thermal capped), UFS, USB gadget (NCM + ACM), **GPU: Mesa 26.2 Panfrost on Mali-G72 MC18, GLES 3.1, glmark2 570**, **DECON scanout 1440x2960**, touch (S6SY761), battery + charger (MAX17042 / MAX77705), **Wi-Fi (BCM4361), joined from Settings**, watchdog, **sound: speaker and DSP (ztOSCirrusAudio)**, **mobile network: 4G data, SMS, placing and answering calls (ztOSCoreNetworking)**, sensors (ztOSCoreSensorFramework), notification light, vibration, core power-down |
 | Still missing | camera, Bluetooth, the sound of calls (a call connects, but its audio is not routed yet), suspend (the M3 cores do not come back) |
 
-Login: `alarm` / `alarm`, root password `root` (Arch Linux ARM defaults,
-unchanged — change them). `sudo` is installed. An SSH key is in place for both
-users (`~/.ssh/id_ed25519.pub` of the build host), but that key has a
-passphrase, so password auth is what actually gets used today.
+Zero default credentials: the shell user (`bigos`, UID 1000) is locked and
+not in sudo/wheel/docker; the first boot requires setting a lock-screen
+passcode. The separate `admin` maintenance account is key-only SSH and is
+disabled in `--profile=prod`. Root is locked.
 
 ## Partition layout
 
@@ -279,7 +279,7 @@ compared against the device after reading.
 Nothing here can leave the phone unbootable, and every layer has a way back:
 
 1. **Arch does not come up** → the initramfs drops into a rescue shell with the
-   same USB network: `telnet 172.16.42.1`, or `scripts/psh.py 'command'`.
+   same USB network: `telnet 172.16.42.1`, or `scripts/dev/psh.py 'command'`.
 2. **The kernel hangs** → uniLoader's failsafe has already armed the cluster-1
    watchdog (30 s) and written `INFORM3 = recovery` into the PMU, so the reset
    comes up in TWRP, where `adb` works.
@@ -308,8 +308,8 @@ Everything runs unprivileged on the build host; nothing needs sudo.
 | `scripts/pacman-proxy.py` | HTTP proxy on the host so the phone's pacman can reach a mirror over USB |
 | `scripts/flash-from-rescue.sh <image>` | the same, from our own rescue shell when TWRP is not running |
 | `scripts/flash-root.sh [image]` | write the root image into `USERDATA` in verified, resumable 256 MiB chunks |
-| `scripts/psh.py 'command'` | run one command in the rescue shell (telnet over USB) |
-| `scripts/ssh-pw.py <user> <pw[,pw2]> <host> 'command'` | ssh with a password and `su`, without sshpass |
+| `scripts/dev/psh.py 'command'` | run one command in the rescue shell (telnet over USB) |
+| `scripts/dev/ssh-pw.py <user> <pw[,pw2]> <host> 'command'` | ssh with a password and `su`, without sshpass |
 | `kernel/make-dts.py` | derive the starlte device tree from the S9+ one; every edit is asserted |
 | `kernel/uniloader-failsafe.py` | patch the watchdog + fallback-target writes into uniLoader's first board hook |
 
@@ -601,7 +601,7 @@ home and opens it in the shell. The phone needs `pyside6 qt6-wayland qt6-svg`
 
 `zboot-session hyprland` starts Hyprland 0.56.2 with a touch setup; the files
 are in `rootfs/home-alarm/.config/` (`hypr/hyprland.lua`, `waybar/`, `fuzzel/`)
-and are copied to `/home/alarm/.config/` by hand.
+and are copied to the shell user's `~/.config/` by hand.
 
 | Gesture / button | Does |
 |---|---|
@@ -612,7 +612,7 @@ and are copied to `/home/alarm/.config/` by hand.
 | **Kbd** | show / hide squeekboard (`zboot-osk`) |
 
 Gestures are [hyprgrass](https://github.com/horriblename/hyprgrass), built on
-the phone in `/home/alarm/hyprgrass` at commit `8e605468`, the one its
+the phone in the shell user's `hyprgrass` checkout at commit `8e605468`, the one its
 `hyprpm.toml` pins for Hyprland 0.56.2 (`meson setup build && ninja -C build`;
 needs `glm`). The Arch Linux ARM `hyprland` package ships no `hyprpm`, so the
 plugin is loaded by path with `hl.plugin.load()` and has to be rebuilt by hand

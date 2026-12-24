@@ -1,4 +1,6 @@
 #!/bin/sh
+# dev-only helper: password provisioning requires BIGOS_PROFILE=dev
+[ "${BIGOS_PROFILE:-}" = dev ] || { echo "install-subvolume.sh: set BIGOS_PROFILE=dev" >&2; exit 2; }
 # install-subvolume.sh: ztOS next to the Linux already on a Fujitsu ARROWS Tab,
 # without repartitioning. Run as root on the tablet itself:
 #
@@ -12,7 +14,7 @@
 #   bootctl set-oneshot ztos.conf && reboot
 # (a trial boot that does not come up goes back to the default entry by itself).
 #
-# Environment: ZTOS_PASSWORD_FILE  the user's password (first line), else unchanged
+# Environment: BIGOS_DEV_PASSWORD_FILE  the user's password (first line), else unchanged
 #              ZTOS_REPLACE=1      an @ztos already there is moved to @ztos-prev
 #              ZTOS_COPY_WIFI=1    copy this system's NetworkManager profiles (default)
 #              ZTOS_COPY_HOSTKEYS=1 give ztOS this system's SSH host keys (default), so
@@ -64,8 +66,8 @@ find "$TOP/@ztos/home" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 R=$TOP/@ztos
 sed -i -e "s/@ROOT@/$ROOTUUID/g" -e "s/@ESP@/$ESPUUID/g" "$R/etc/fstab"
 . "$R/etc/ztos/user.conf"
-if [ -n "${ZTOS_PASSWORD_FILE:-}" ]; then
-	printf '%s:%s\n' "$ZTOS_USER" "$(head -n1 "$ZTOS_PASSWORD_FILE")" | chpasswd -R "$R"
+if [ -n "${BIGOS_DEV_PASSWORD_FILE:-}" ]; then
+	printf '%s:%s\n' "$ZTOS_USER" "$(head -n1 "$BIGOS_DEV_PASSWORD_FILE")" | chpasswd -R "$R"
 fi
 if [ "${ZTOS_COPY_WIFI:-1}" = 1 ] && [ -d /etc/NetworkManager/system-connections ]; then
 	install -d -m700 "$R/etc/NetworkManager/system-connections"

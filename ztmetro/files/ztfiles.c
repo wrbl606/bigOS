@@ -405,7 +405,7 @@ static const struct zmc_app app = {
 
 int main(int argc, char **argv) {
 	const char *env_home = getenv("HOME");
-	snprintf(home, sizeof(home), "%s", env_home && env_home[0] ? env_home : "/home/alarm");
+	snprintf(home, sizeof(home), "%s", env_home && env_home[0] ? env_home : "/home/bigos");
 	snprintf(location, sizeof(location), "%s", home);
 	if (argc > 1 && argv[1][0] == '/') {
 		const char *path = argv[1]; const char *slash = strrchr(path, '/');

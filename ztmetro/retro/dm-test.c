@@ -136,7 +136,7 @@ int main(int argc, char **argv) {
 	save(dir, "lowbatt", w, h);
 	st.batt = 80;
 	st.wifi = true;
-	snprintf(st.ssid, sizeof(st.ssid), "zerone-5g");
+	snprintf(st.ssid, sizeof(st.ssid), "bigos-test");
 	dm_launcher_status(L, &st);
 	draw(L, &r, A + 20000, w, h);
 	draw(L, &r, A + 20500, w, h);

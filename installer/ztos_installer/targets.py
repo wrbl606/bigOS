@@ -27,6 +27,8 @@ def reboot_from_rescue() -> None:
     """Restart a phone that is sitting in the ztOS Rescue shell (telnet on USB),
     into ztOS. Never raises: the rescue shell may already be gone, and the
     buttons always work."""
+    if os.environ.get("BIGOS_PROFILE") != "dev":
+        raise Fail("ztOS Rescue (unauthenticated USB telnet) is dev-only: set BIGOS_PROFILE=dev")
     if not ping_phone():
         say("no phone answers on USB (172.16.42.1)")
         say("is it in ztOS Rescue? (It gets there on its own if a start fails twice.)")
@@ -41,7 +43,7 @@ def reboot_from_rescue() -> None:
         return
     say("rebooting the phone from ztOS Rescue...")
     try:
-        subprocess.run([sys.executable, str(ROOT / "scripts" / "psh.py"), "reboot"],
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "dev" / "psh.py"), "reboot"],
                        check=False, timeout=60)
     except Exception as e:            # the rescue shell went away mid-command: fine
         say(f"(the rescue shell did not answer: {e})")
@@ -215,7 +217,7 @@ def install_phone(root_image: Path, ask) -> None:
     time.sleep(2)
     subprocess.run([str(ROOT / "scripts" / "flash-root.sh"), str(root_image)], check=True)
     try:
-        subprocess.run([sys.executable, str(ROOT / "scripts" / "psh.py"), "-t", "5", "reboot"],
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "dev" / "psh.py"), "-t", "5", "reboot"],
                        capture_output=True, timeout=5)
     except Exception:
         pass

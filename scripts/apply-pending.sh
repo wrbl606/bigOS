@@ -9,7 +9,7 @@ set -e
 cd "$(dirname "$0")/.."
 P=172.16.42.1
 # the alarm user's password comes from the environment (ZT_PW), never from this file
-ssh() { python3 scripts/ssh-pw.py alarm "${ZT_PW:-alarm},root" $P "$1" < /dev/null; }
+ssh() { python3 scripts/dev/ssh-pw.py alarm "${ZT_PW:-alarm},root" $P "$1" < /dev/null; }
 ping -c1 -W2 $P > /dev/null || { echo "the phone is not on USB"; exit 1; }
 
 tar cf build/ztm.tar -C ztmetro --exclude=ref .

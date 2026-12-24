@@ -1,0 +1,42 @@
+# Declarative hardware crash-loop guards for bigos-hwguard.
+# The generic daemon marks a load as in-progress, refuses to retry while the
+# mark survives a reboot, and NEVER calls rmmod on hardware modules (reboot
+# instead). It also refuses core offlining unless the hotplug helper is loaded.
+schema = 1
+
+[policy]
+never_rmmod = true
+reboot_instead_of_rmmod = true
+load_before_offline = "zrn-hotplug"
+mark_dir = "/var/lib/bigos/hwguard"
+
+[guards.modem]
+description = "Shannon modem load crash-loop mark"
+mark = "/var/lib/ztoscorenetworking/modem-loading"
+module = "zrn-modem"
+unit = "ztoscorenetworking-modem.service"
+
+[guards.sensorhub]
+description = "Samsung SSP sensor hub load crash-loop mark"
+mark = "/var/lib/ztoscsf-sensorhub/loading"
+module = "zrn-bbd"
+unit = "ztoscsf-sensorhub.service"
+
+[guards.cirrus]
+description = "CS47L93/ABOX Cirrus audio load crash-loop mark"
+mark = "/var/lib/ztoscirrusaudio/loading"
+module = "snd-zrn-abox"
+unit = "ztoscirrusaudio.service"
+
+[guards.cpuidle]
+description = "Exynos C2 idle load crash-loop mark"
+mark = "/var/lib/zrn-cpuidle/loading"
+module = "zrn-cpuidle"
+unit = "zrn-cpuidle.service"
+
+[guards.hotplug]
+description = "Exynos core hotplug helper must be loaded before offlining cores"
+mark = "/var/lib/bigos/hwguard/hotplug-loaded"
+module = "zrn-hotplug"
+unit = "zrn-cpuidle.service"
+require_before_offline = true

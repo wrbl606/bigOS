@@ -1,0 +1,105 @@
+# bigOS device contract — QEMU virt (Track A, hardware-agnostic).
+# Schema follows upstream ztos-devices (device.toml, overlay/, packages.txt,
+# [ial], [android]) and adds the bigOS capability slots from the fork blueprint.
+schema = 1
+
+[device]
+codename = "qemu-virt"
+name = "QEMU virtual phone"
+arch = "aarch64"
+status = "tested"
+origin = "native"
+security_tier = "verified_boot"
+
+[source.native]
+repo = "local:devices/qemu-virt"
+commit = ""
+
+[kernel]
+mainline = true
+version = "7.1"
+soc = "qemu-virt"
+gpu_driver = "virtio-gpu"
+
+[boot]
+flash_method = "qemu"
+rootfs_target = "ztos-root"
+cmdline = "root=PARTLABEL=ztos-root rw quiet loglevel=3 console=ttyAMA0 console=tty1"
+dtb = ""
+append_dtb = false
+sparse = false
+
+[userspace]
+daemons = ["ztos-iald", "bigos-hwguard"]
+
+[ztmetro]
+scale = 1.0
+vibrator = "none"
+rotation = 0
+
+[android]
+binder = "binderfs"
+gralloc = "gbm"
+# Waydroid/ATL were removed from bigOS; no Android runtime ships by default.
+runtimes = []
+
+# ---- bigOS generalization contract (Section 6) ------------------------------
+
+[display]
+# Stock /sys/class/backlight is present on virtio; no compositor dimming needed.
+backlight_mode = "sysfs"
+color_tone_mode = "gamma"
+compositor_quad_dim = 0.0
+
+[graphics]
+# No Mali-G72/Panfrost streak fix on virtio.
+quirks_env = ""
+impeller = true
+
+[kernel.patches]
+# Device-local kernel queue; QEMU uses the distribution kernel.
+queue = []
+
+[power]
+# QEMU can use ordinary s2idle; no Exynos C2/hotplug helper is required.
+suspend_mode = "s2idle"
+hotplug_requires_helper = false
+has_persistent_rtc = true
+idle_state_notes = "s2idle is provided by QEMU/ACPI"
+
+[hwguard]
+driver_guards = ""
+
+[vendor]
+# Generic hardened template; no proprietary stock daemons on QEMU.
+template = "bigos-vendor-daemon@.service"
+daemons = []
+root = ""
+
+[audio]
+codec = "none"
+amp = "none"
+max_safe_gain_db = 0.0
+jack_detect_mode = "none"
+supports_speaker_protection = false
+
+[storage]
+# Level 7: per-app state lives in /var/lib/bigos/apps/<app_id>/ and is
+# pre-aligned for fscrypt. QEMU keeps fscrypt disabled by default.
+fscrypt = false
+app_state_root = "/var/lib/bigos/apps"
+security_tier = "verified_boot"
+verified_boot = true
+physical_access = "host-controlled"
+
+[ial]
+Display1 = { backend = "generic", node = "/sys/class/backlight/virtio_gpu" }
+Power1 = { backend = "generic" }
+Perf1 = { backend = "generic" }
+Sleep1 = { backend = "generic" }
+AudioDevice1 = { backend = "none" }
+Modem1 = { backend = "none" }
+CallAudio1 = { backend = "none" }
+Sensors1 = { backend = "none" }
+Haptics1 = { backend = "none" }
+Lights1 = { backend = "none" }

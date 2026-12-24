@@ -68,7 +68,7 @@ def valid_timezone(name: str):
 
 def wizard(args) -> b.Settings:
     print(BANNER)
-    print("This installs ztOS: ztMETRO's phone shell on Arch Linux ARM, with its apps and the SDK.\n")
+    print("This installs bigOS: a security-first minimal phone OS with the ztMETRO shell.\n")
     if args.target == "gsi":
         sys.exit("the GSI is built, not installed: ztos build --target gsi")
     if args.target:
@@ -83,26 +83,24 @@ def wizard(args) -> b.Settings:
         if not ask("Go on?", default=False):
             sys.exit(0)
     s = b.Settings(target=target)
-    print("\nYour account on ztOS")
-    s.user = args.user or prompt("  user name", "ztos", valid_user)
-    if args.password:
-        s.password = args.password
-    else:
-        while True:
-            first = getpass.getpass("  password: ")
-            if len(first) < 4:
-                print("  at least 4 characters")
-                continue
-            if getpass.getpass("  again: ") == first:
-                s.password = first
-                break
-            print("  those were not the same")
-    s.hostname = args.hostname or prompt("  the phone's name", "ztos",
+    print("\nbigOS account and profile")
+    print("  No default password is created. The first boot forces a lock-screen passcode.")
+    s.user = args.user or prompt("  shell user name", "bigos", valid_user)
+    s.admin_user = args.admin_user or "admin"
+    s.profile = args.profile or prompt("  profile (prod = rescue tools omitted, dev = USB telnet)", "prod",
+                                        lambda a: None if a in ("dev", "prod") else "prod or dev")
+    s.admin_key = args.admin_key or ""
+    s.admin_key_file = args.admin_key_file or ""
+    if s.profile == "dev" and not (s.admin_key or s.admin_key_file):
+        s.admin_key_file = prompt("  admin SSH public key file (optional)", "")
+    s.firstboot_seed = args.firstboot_seed or ""
+    s.hostname = args.hostname or prompt("  the phone's name", "bigos",
                                          lambda a: None if re.fullmatch(r"[a-zA-Z0-9-]{1,63}", a) else "letters, digits and -")
     s.timezone = args.timezone or prompt("  time zone", "UTC", valid_timezone)
     s.fresh = args.fresh
+    s.validate()
     where = {"qemu": "the emulator", "starlte": "the Galaxy S9"}.get(target, f"the {target}")
-    print(f"\nztOS for {where}, user {s.user}, "
+    print(f"\nbigOS for {where}, profile {s.profile}, shell user {s.user}, "
           f"named {s.hostname}, time zone {s.timezone}.")
     if s.machine == "aarch64":
         print("Building it downloads about 2 GB and takes a while (30-60 minutes: ARM programs run emulated because this computer is x86).")
@@ -152,9 +150,8 @@ def cmd_install(args):
             else:
                 sys.exit(1)
         if mode == "download":
-            print("\nPrebuilt images use default credentials:")
-            print("  Username: zerone")
-            print("  Password: toor\n")
+            print("\nPrebuilt bigOS images have zero default passwords;")
+            print("the first boot requires creating a lock-screen passcode and an admin SSH key is provisioned separately.\n")
             if target == "qemu":
                 print("ztOS is ready in the emulator disk:", image)
                 if args.yes or ask("Start it now?"):
@@ -186,9 +183,12 @@ def cmd_install(args):
 
 
 def cmd_build(args):
-    s = b.Settings(target=args.target, user=args.user or "ztos", password=args.password or "ztos",
-                   hostname=args.hostname or "ztos", timezone=args.timezone or "UTC", fresh=args.fresh,
-                   arch=args.arch or "")
+    s = b.Settings(target=args.target, user=args.user or "bigos",
+                   admin_user=args.admin_user or "admin", password=args.password,
+                   hostname=args.hostname or "bigos", timezone=args.timezone or "UTC", fresh=args.fresh,
+                   arch=args.arch or "", profile=args.profile or "prod",
+                   admin_key=args.admin_key or "", admin_key_file=args.admin_key_file or "",
+                   firstboot_seed=args.firstboot_seed or "")
     b.build(s)
 
 
@@ -225,8 +225,14 @@ def main(argv=None):
     def with_settings(p):
         p.add_argument("--target", choices=["qemu", "starlte", "fujitsu-tablet", "gsi"])
         p.add_argument("--arch", choices=["aarch64", "x86_64"], help="the GSI's architecture (a device has its own)")
-        p.add_argument("--user")
-        p.add_argument("--password", help="(else asked; never stored)")
+        p.add_argument("--user", help="shell user name (UID 1000; default bigos)")
+        p.add_argument("--admin-user", help="separate maintenance account (default admin)")
+        p.add_argument("--password", help="dev-only explicit shell password; prod sets passcode in first boot")
+        p.add_argument("--profile", choices=["dev", "prod"], default="prod",
+                       help="prod omits USB telnet/password SDK/rescue tools (default)")
+        p.add_argument("--admin-key", help="admin SSH public key (dev/personal provisioning)")
+        p.add_argument("--admin-key-file", help="file holding the admin SSH public key")
+        p.add_argument("--firstboot-seed", help="dev-only CI seed passcode file")
         p.add_argument("--hostname")
         p.add_argument("--timezone")
         p.add_argument("--fresh", action="store_true", help="start again from Arch Linux ARM (not the last build)")

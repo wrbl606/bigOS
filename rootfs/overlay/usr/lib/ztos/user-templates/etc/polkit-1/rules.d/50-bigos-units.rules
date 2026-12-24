@@ -1,0 +1,27 @@
+// bigOS action-specific polkit rules.
+// Only the active local shell session (@USER@, UID @UID@) may start/stop the
+// exact reviewed units below; no wheel/sudo group bypass. Sandboxed app UIDs
+// are never covered. Enabling/disabling and admin maintenance still require
+// the separate admin account.
+var bigosUnits = [
+  "bigos-mediad.service",
+  "bigos-app@.service",
+  "ztos-panel-selfmask.service",
+  "ztos-iald.service"
+];
+polkit.addRule(function(action, subject) {
+  if (action.id != "org.freedesktop.systemd1.manage-units") {
+    return polkit.Result.NOT_HANDLED;
+  }
+  if (subject.user !== "@USER@" || !subject.local || !subject.active) {
+    return polkit.Result.NOT_HANDLED;
+  }
+  var unit = action.lookup("unit") || "";
+  var verb = action.lookup("verb") || "";
+  var allowed = bigosUnits.indexOf(unit) >= 0 ||
+      (unit.indexOf("bigos-app@") === 0 && /^[a-z0-9._-]{3,64}\.service$/.test(unit.slice(10)));
+  if (allowed && (verb === "start" || verb === "stop")) {
+    return polkit.Result.YES;
+  }
+  return polkit.Result.NOT_HANDLED;
+});

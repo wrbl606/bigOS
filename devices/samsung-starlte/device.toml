@@ -1,0 +1,132 @@
+# bigOS device contract — Samsung Galaxy S9 (SM-G960, starlte, Exynos 9810).
+# Everything hardware-specific lives here (or in the device layer files it
+# names), never in bigos-core, ztMETRO, bigos-mediad or apps.
+schema = 1
+
+[device]
+codename = "samsung-starlte"
+name = "Samsung Galaxy S9"
+arch = "aarch64"
+status = "tested"
+origin = "native"
+security_tier = "unlocked_bootloader"
+
+[source.native]
+repo = "local:devices/samsung-starlte"
+commit = ""
+
+[kernel]
+mainline = true
+version = "7.1.0"
+soc = "exynos9810"
+gpu_driver = "panfrost"
+patches_queue = "kernel-patches.txt"
+
+[boot]
+flash_method = "twrp"
+rootfs_target = "userdata"
+cmdline = "root=LABEL=ZR_ARCH rw quiet"
+dtb = "samsung/exynos9810-starlte"
+append_dtb = true
+sparse = true
+# Only BOOT and USERDATA are written; SYSTEM/VENDOR/EFS stay stock/untouched.
+partitions_written = ["BOOT", "USERDATA"]
+partitions_readonly = ["SYSTEM", "VENDOR", "EFS"]
+recovery_passthrough = "systemctl reboot --reboot-argument=recovery"
+
+[userspace]
+daemons = ["ztos-iald", "bigos-hwguard", "zrn-sleepd", "zrn-cpuidle", "ztoscirrusaudio"]
+
+[ztmetro]
+scale = 2.5
+vibrator = "auto"
+rotation = 0
+
+[android]
+binder = "binderfs"
+gralloc = "gbm"
+runtimes = []
+
+# ---- bigOS generalization contract (Section 6) ------------------------------
+
+[display]
+# S9 S6E3HA8 has no backlight/gamma sysfs; ztMETRO dims via OLED 85%-black quad
+# and colour tone via shader (Display1 advertises the same modes).
+backlight_mode = "compositor-quad"
+color_tone_mode = "shader"
+compositor_quad_dim = 0.85
+overlay_node = "/sys/class/backlight/s9p-panel"
+nits_path = "/var/lib/ztos/panel-bl-nits.txt"
+
+[graphics]
+# Panfrost/Mali-G72: AFBC conversion faults leave black headers. Keep GLES,
+# disable AFBC through the device env file, never hardcode in bigos-core.
+quirks_env = "graphics-quirks.env"
+impeller = false
+
+[kernel.patches]
+# Patches that make the mainline 7.1 DECON/panel pair flip at 60 fps.
+queue = [
+  "kernel/patch-decon-flip.py",
+  "kernel/patch-decon-panel-io.py",
+  "kernel/patch-decon-panel-lock.py",
+  "kernel/patch-decon-wake.py",
+  "kernel/s9p-decon-backlight.patch",
+]
+
+[power]
+# No true suspend on this mainline port: C2 idle + zrn-hotplug/cpuidle.
+suspend_mode = "c2-idle"
+hotplug_requires_helper = true
+has_persistent_rtc = false
+idle_state_notes = "zrn-cpuidle C2 on cpu2/cpu3 only (idle_mask 0x0c); zrn-hotplug.ko loaded before offlining cores"
+rtc_wake = "zrn-exynos-rtc + PMIC alarm; time is NTP-gated and timers are monotonic before sync"
+noclocksleep = true
+
+[hwguard]
+# Crash-loop marks and no-rmmod rules are declarative, consumed by bigos-hwguard.
+driver_guards = "driver-guards.toml"
+
+[vendor]
+# Stock SYSTEM/VENDOR daemons (cbd, lhd) run through the generic hardened
+# instance template against a read-only android-root view.
+template = "bigos-vendor-daemon@.service"
+daemons = ["cbd", "lhd"]
+root = "/run/zrn-android-root"
+read_only_root = true
+network = false
+
+[audio]
+codec = "cs47l93"
+amp = "max98512"
+# Interim safe cap until Samsung DSM/calibration is ported: keep the
+# MAX98512 at the measured low gain (digital -8 dB/analogue +3 dB rcv).
+max_safe_gain_db = -8.0
+jack_detect_mode = "madera-hpdet"
+jack_codec_variant = "madera"
+jack_safety = "manual HPOUT test only at minimum gain, disposable headphones, never in ears until calibrated"
+call_audio_route = "snd-zrn-abox HPOUT (not calibrated yet)"
+
+[storage]
+# Level 7 wires fscrypt onto app state; physical access via unlocked
+# bootloader/TWRP is part of the documented threat model.
+fscrypt = true
+app_state_root = "/var/lib/bigos/apps"
+security_tier = "unlocked_bootloader"
+verified_boot = false
+physical_access = "unlocked_bootloader+twrp"
+fscrypt_key_source = "passcoded vault"
+
+[ial]
+Display1 = { backend = "vendor", module = "/vendor/ztos/ial/starlte.py", node = "/sys/class/backlight/s9p-panel" }
+Power1 = { backend = "generic", battery = "/sys/class/power_supply/max170xx_battery", charger = "/sys/class/power_supply/max77705-charger" }
+Perf1 = { backend = "generic", gpu_devfreq = "/sys/class/devfreq/17500000.gpu", idle_mask = "0x0c", keep_online = [0, 1, 4], hotplug = true }
+Sleep1 = { backend = "vendor", module = "/vendor/ztos/ial/starlte.py" }
+Sensors1 = { backend = "vendor", module = "/vendor/ztos/ial/starlte.py" }
+Haptics1 = { backend = "generic", device = "zrn-haptic" }
+Lights1 = { backend = "generic", rgb = ["red:status", "green:status", "blue:status"], torch = "white:torch" }
+Modem1 = { backend = "vendor", module = "/vendor/ztos/ial/starlte.py" }
+CallAudio1 = { backend = "vendor", module = "/vendor/ztos/ial/starlte.py" }
+AudioDevice1 = { backend = "vendor", module = "/vendor/ztos/ial/starlte.py" }
+Accel1 = { backend = "vendor", module = "/vendor/ztos/ial/starlte.py" }
+Android1 = { backend = "generic" }

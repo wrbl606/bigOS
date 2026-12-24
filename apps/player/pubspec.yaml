@@ -1,0 +1,11 @@
+name: bigos_player
+description: bigOS Level 1 media player UI (official Flutter Linux GTK embedder over Wayland).
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  uses-material-design: true

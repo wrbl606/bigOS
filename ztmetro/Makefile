@@ -18,10 +18,10 @@ ifneq ($(FOREIGN),)
 $(info removed programs built for another machine, to build them here: $(FOREIGN))
 endif
 
-all: auth/ztos-polkit-agent sounds/ztos-sounds ztmetro apps/ztapps settings/ztsettings devtest/zrndevtest devices/ztdevices perfd/zrnperfd touchkeyd/ztos-touchkeyd sensord/ztoscsf-sensord modemd/ztoscorenetworkingd \
-	coru/ztoscoru notifyd/ztnotifyd phone/ztphone messages/ztmessages contacts/ztcontacts files/ztfiles splash/ztos-splash \
-	store/ztstore power/ztpower camera/ztcamera sound/ztsound osial/ztosial \
-	passcoded/zrn-passcoded passcoded/zrn-passcode keyring/zrn-keyring
+all: auth/ztos-polkit-agent sounds/ztos-sounds ztmetro apps/ztapps settings/ztsettings devices/ztdevices perfd/zrnperfd touchkeyd/ztos-touchkeyd sensord/ztoscsf-sensord modemd/ztoscorenetworkingd \
+	coru/ztoscoru notifyd/ztnotifyd files/ztfiles splash/ztos-splash \
+	power/ztpower camera/ztcamera sound/ztsound osial/ztosial \
+	passcoded/zrn-passcoded passcoded/zrn-passcode keyring/zrn-keyring zroovmusic/ztzroovmusic
 
 sounds/ztos-sounds: sounds/ztos-sounds.c
 	$(CC) $(CFLAGS) $(WARN) $(shell pkg-config --cflags libpulse) -o $@ $< $(shell pkg-config --libs libpulse) -lm
@@ -87,11 +87,8 @@ keyring/zrn-keyring: keyring/zrn-keyring.c
 passcoded/zrn-passcode: passcoded/zrn-passcode.c passcoded/passcode-proto.h
 	$(CC) $(CFLAGS) $(WARN) -o $@ passcoded/zrn-passcode.c
 
-settings/ztsettings: settings/ztsettings.c settings/boostpage.h settings/passcodepage.h settings/wallget.h store/json.c store/json.h passcoded/passcode-proto.h VERSION $(CORE_DEPS)
-	$(APP_BUILD) $(VERSION_FLAGS) -o $@ settings/ztsettings.c store/json.c $(CORE) $(APP_LIBS) -lz
-
-devtest/zrndevtest: devtest/zrndevtest.c $(CORE_DEPS)
-	$(APP_BUILD) -o $@ devtest/zrndevtest.c $(CORE) $(APP_LIBS)
+settings/ztsettings: settings/ztsettings.c settings/boostpage.h settings/passcodepage.h settings/wallget.h core/json.c core/json.h passcoded/passcode-proto.h VERSION $(CORE_DEPS)
+	$(APP_BUILD) $(VERSION_FLAGS) -o $@ settings/ztsettings.c core/json.c $(CORE) $(APP_LIBS) -lz
 
 # Devices and Services: what is running, crashed or missing
 # ztSound: the equalizer and effects (the engine, ztos-soundd, ships in rootfs/overlay/usr/local/bin)
@@ -131,23 +128,8 @@ notifyd/ztnotifyd: notifyd/ztnotifyd.c
 	$(CC) $(CFLAGS) $(WARN) $(shell pkg-config --cflags libsystemd) -o $@ notifyd/ztnotifyd.c \
 		$(shell pkg-config --libs libsystemd)
 
-# the phone's own three: calls, messages, people (comm.h is what they share)
-phone/ztphone: phone/ztphone.c comm/comm.h $(CORE_DEPS)
-	$(APP_BUILD) -Icomm -o $@ phone/ztphone.c $(CORE) $(APP_LIBS)
-
-messages/ztmessages: messages/ztmessages.c comm/comm.h $(CORE_DEPS)
-	$(APP_BUILD) -Icomm -o $@ messages/ztmessages.c $(CORE) $(APP_LIBS)
-
-contacts/ztcontacts: contacts/ztcontacts.c comm/comm.h comm/contact-store.h $(CORE_DEPS)
-	$(APP_BUILD) -Icomm -o $@ contacts/ztcontacts.c $(CORE) $(APP_LIBS)
-
-# the App Store: the repos in pacman.conf and the AUR (see store/README.md)
-STORE = store/ztstore.c store/util.c store/json.c store/pkg.c store/repo.c store/appstream.c store/aur.c \
-	store/sections.c store/search.c store/jobs.c store/icons.c store/install.c store/ztapps.c
-STORE_PKGS = librsvg-2.0 zlib
-store/ztstore: $(STORE) $(wildcard store/*.h) $(CORE_DEPS)
-	$(APP_BUILD) -DHAVE_RSVG $(shell pkg-config --cflags $(STORE_PKGS)) -o $@ $(STORE) $(CORE) $(APP_LIBS) \
-		$(shell pkg-config --libs $(STORE_PKGS)) -lpthread
+# Level 3 (Calls & SMS) replaces the removed bundled Phone/Messaging/People
+# apps with typed D-Bus daemons and sandboxed Flutter/portal clients.
 
 # Superscan, the web browser: WPE WebKit in the WP8.1 IE look (see
 # browser/README.md). Needs wpewebkit on the phone.
@@ -164,23 +146,6 @@ browser/superscan: $(BROWSER) browser/webview.h browser/linux-dmabuf-v1-client-p
 
 # kept out of `all`/`install` until WPE is confirmed on the phone, so a missing
 # package cannot break the main build
-# ztWhatsApp: each part has its own Makefile. The engine needs nlohmann-json to build.
-.PHONY: whatsapp install-whatsapp clean-whatsapp
-whatsapp:
-	$(MAKE) -C whatsapp/engine
-	$(MAKE) -C whatsapp/ui
-	$(MAKE) -C whatsapp/notify
-
-install-whatsapp: whatsapp
-	$(MAKE) -C whatsapp/engine install
-	$(MAKE) -C whatsapp/ui install
-	$(MAKE) -C whatsapp/notify install
-
-clean-whatsapp:
-	$(MAKE) -C whatsapp/engine clean
-	$(MAKE) -C whatsapp/ui clean
-	$(MAKE) -C whatsapp/notify clean
-
 .PHONY: install-browser
 install-browser: browser/superscan
 	install -Dm755 browser/superscan /usr/local/bin/superscan
@@ -188,14 +153,6 @@ install-browser: browser/superscan
 	install -Dm644 browser/superscan.svg /usr/local/share/icons/hicolor/scalable/apps/superscan.svg
 	rm -f /usr/local/bin/ztbrowser /usr/local/share/applications/ztbrowser.desktop \
 		/usr/local/share/icons/hicolor/scalable/apps/ztbrowser.svg	# its old name
-
-# the App Store's parsers against a made-up pacman layout (no root, no network)
-.PHONY: check-store
-check-store:
-	sh store/tests/make_fixture.sh /tmp/ztstore-fixture
-	cd store && for t in json repo appstream aur sections; do \
-		$(CC) -std=c11 -Wall -o /tmp/ztstore-test-$$t tests/test_$$t.c util.c json.c pkg.c repo.c appstream.c aur.c sections.c -lz && \
-		/tmp/ztstore-test-$$t || exit 1; done
 
 # ztOSCOR-U (ztOS Central Operations Register Unit): starts every component
 # with the system, watches them, and reports what fails
@@ -243,7 +200,6 @@ install: check-arch
 	install -Dm755 splash/ztos-splash /usr/local/bin/ztos-splash
 	install -Dm755 apps/ztapps /usr/local/bin/ztapps
 	install -Dm755 settings/ztsettings /usr/local/bin/ztsettings
-	install -Dm755 devtest/zrndevtest /usr/local/bin/zrndevtest
 	install -Dm755 devices/ztdevices /usr/local/bin/ztdevices
 	install -Dm644 devices/ztdevices.desktop /usr/local/share/applications/ztdevices.desktop
 	install -Dm644 devices/ztdevices.svg /usr/local/share/icons/hicolor/scalable/apps/ztdevices.svg
@@ -262,10 +218,6 @@ install: check-arch
 	install -Dm755 camera/ztcamera /usr/local/bin/ztcamera
 	install -Dm644 camera/ztcamera.desktop /usr/local/share/applications/ztcamera.desktop
 	install -Dm644 camera/ztcamera.svg /usr/local/share/icons/hicolor/scalable/apps/ztcamera.svg
-	install -Dm755 store/ztstore /usr/local/bin/ztstore
-	install -Dm644 store/data/sections /etc/ztstore/sections
-	install -Dm644 store/data/ztstore.desktop /usr/local/share/applications/ztstore.desktop
-	install -Dm644 store/data/ztstore.svg /usr/local/share/icons/hicolor/scalable/apps/ztstore.svg
 	install -Dm755 perfd/zrnperfd /usr/local/sbin/zrnperfd
 	install -Dm644 perfd/zrnperfd.service /etc/systemd/system/zrnperfd.service
 	install -Dm755 passcoded/zrn-passcoded /usr/local/sbin/zrn-passcoded
@@ -284,16 +236,9 @@ install: check-arch
 	install -Dm644 modemd/ztoscorenetworking.service /etc/systemd/system/ztoscorenetworking.service
 	install -Dm755 coru/ztoscoru /usr/local/sbin/ztoscoru
 	install -Dm755 notifyd/ztnotifyd /usr/local/bin/ztnotifyd
-	install -Dm755 phone/ztphone /usr/local/bin/ztphone
-	install -Dm755 messages/ztmessages /usr/local/bin/ztmessages
-	install -Dm755 contacts/ztcontacts /usr/local/bin/ztcontacts
-	install -Dm755 contacts/zrn_contacts_sync.py /usr/local/bin/zrn-contacts-sync
-	install -Dm755 contacts/zrn-contacts-android /usr/local/bin/zrn-contacts-android
-	install -Dm644 -t /etc/systemd/system contacts/zrn-contacts-android.service contacts/zrn-contacts-android.timer
-	install -Dm644 -t /usr/lib/systemd/user contacts/zrn-contacts-sync.service contacts/zrn-contacts-sync.timer
-	install -Dm644 contacts/google-client.json.template /usr/local/share/ztos/google-client.json.template
-	install -Dm644 -t /usr/local/share/applications comm/ztphone.desktop comm/ztmessages.desktop comm/ztcontacts.desktop
-	install -Dm644 -t /usr/local/share/icons/hicolor/scalable/apps comm/ztphone.svg comm/ztmessages.svg comm/ztcontacts.svg
+	install -Dm755 zroovmusic/ztzroovmusic /usr/local/bin/ztzroovmusic
+	install -Dm644 zroovmusic/ztzroovmusic.desktop /usr/local/share/applications/ztzroovmusic.desktop
+	install -Dm644 zroovmusic/ztzroovmusic.svg /usr/local/share/icons/hicolor/scalable/apps/ztzroovmusic.svg
 	install -Dm644 coru/components /etc/ztoscoru/components
 	install -Dm644 coru/ztoscoru.service /etc/systemd/system/ztoscoru.service
 
@@ -316,8 +261,8 @@ install-desktop: $(DESKTOP)
 	fc-cache -f >/dev/null 2>&1 || true
 
 clean:
-	rm -f sound/ztsound osial/ztosial auth/ztos-polkit-agent sounds/ztos-sounds ztmetro apps/ztapps xdg-shell-protocol.h settings/ztsettings devtest/zrndevtest devices/ztdevices power/ztpower perfd/zrnperfd passcoded/zrn-passcoded passcoded/zrn-passcode touchkeyd/ztos-touchkeyd sensord/ztoscsf-sensord modemd/ztoscorenetworkingd coru/ztoscoru notifyd/ztnotifyd splash/ztos-splash \
-		phone/ztphone messages/ztmessages contacts/ztcontacts files/ztfiles store/ztstore camera/ztcamera core/viewporter-protocol.c core/viewporter-client-protocol.h \
+	rm -f sound/ztsound osial/ztosial auth/ztos-polkit-agent sounds/ztos-sounds ztmetro apps/ztapps xdg-shell-protocol.h settings/ztsettings devices/ztdevices power/ztpower perfd/zrnperfd passcoded/zrn-passcoded passcoded/zrn-passcode touchkeyd/ztos-touchkeyd sensord/ztoscsf-sensord modemd/ztoscorenetworkingd coru/ztoscoru notifyd/ztnotifyd splash/ztos-splash \
+		files/ztfiles camera/ztcamera zroovmusic/ztzroovmusic core/viewporter-protocol.c core/viewporter-client-protocol.h \
 		core/xdg-shell-client-protocol.h core/xdg-shell-protocol.c
 
 # Uses a private Wayland seat; does not touch the running compositor or display.
@@ -349,5 +294,5 @@ auth/ztos-polkit-agent: auth/ztos-polkit-agent.c
 	$(CC) $(CFLAGS) $(WARN) $(shell pkg-config --cflags polkit-agent-1 gio-unix-2.0) -o $@ $< $(shell pkg-config --libs polkit-agent-1 gio-unix-2.0)
 
 # ZroovMusic UI; playback is zroovd (zroovmusic/engine).
-zroovmusic/ztzroovmusic: zroovmusic/ztzroovmusic.c zroovmusic/zv-icons.h $(CORE_DEPS)
-	$(APP_BUILD) -o $@ zroovmusic/ztzroovmusic.c store/json.c $(CORE) $(APP_LIBS) -lpthread -lm -lz
+zroovmusic/ztzroovmusic: zroovmusic/ztzroovmusic.c zroovmusic/zv-icons.h $(CORE_DEPS) core/json.c core/json.h
+	$(APP_BUILD) -o $@ zroovmusic/ztzroovmusic.c core/json.c $(CORE) $(APP_LIBS) -lpthread -lm -lz

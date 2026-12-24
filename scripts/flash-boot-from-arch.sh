@@ -14,7 +14,7 @@ PART=/dev/sda10          # BOOT
 HOST=172.16.42.2
 PHONE=172.16.42.1
 PORT=5559
-SSH="$ROOT/scripts/ssh-pw.py alarm "${ZT_PW:-alarm},root" $PHONE"
+SSH="$ROOT/scripts/dev/ssh-pw.py alarm "${ZT_PW:-alarm},root" $PHONE"
 
 [ "$(head -c 8 "$IMG")" = "ANDROID!" ] || { echo "not an Android boot image" >&2; exit 1; }
 SIZE=$(stat -c %s "$IMG")

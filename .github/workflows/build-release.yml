@@ -67,15 +67,21 @@ jobs:
           sudo systemctl restart systemd-binfmt.service || true
           cat /proc/sys/fs/binfmt_misc/qemu-aarch64 || true
 
+      - name: Security gates (static, floors, credential audit)
+        run: |
+          python3 -m unittest discover -s tests -v
+          python3 bigos/tools/verify_floors.py
+          python3 bigos/tools/audit_credentials.py
+
       - name: Build ztOS for Samsung Galaxy S9 (starlte)
         run: |
           echo "=== Building S9 (starlte) rootfs ==="
-          sudo python3 installer/ztos build --target starlte --user zerone --password toor --hostname ztos --timezone UTC
+          sudo python3 installer/ztos build --target starlte --profile=prod --user bigos --hostname bigos --timezone UTC
 
       - name: Build ztOS for QEMU Emulator (qemu)
         run: |
           echo "=== Building QEMU disk image ==="
-          sudo python3 installer/ztos build --target qemu --user zerone --password toor --hostname ztos --timezone UTC
+          sudo python3 installer/ztos build --target qemu --profile=prod --user bigos --hostname bigos --timezone UTC
 
       - name: Package and compress release assets
         run: |
@@ -133,10 +139,10 @@ jobs:
             
             Official prebuilt system and boot images for ztOS Mobile.
             
-            ### Default Credentials:
-            * **Username:** `zerone`
-            * **Password:** `toor`
-            * **Sudo:** `zerone` has full sudo privileges (`toor`).
+            ### Zero-default credentials:
+            No default passwords exist. The first boot forces lock-screen passcode
+            creation; the shell user has no sudo/wheel privileges and root is locked.
+            Admin maintenance access is key-only and disabled in prod images.
             
             ---
             

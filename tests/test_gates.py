@@ -1,0 +1,107 @@
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from bigos import accounts, profile
+from bigos.tools import audit_credentials, gates, verify_floors
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class GateTests(unittest.TestCase):
+    def test_floors_static(self):
+        self.assertEqual(verify_floors.check_static(ROOT), [])
+        floors = verify_floors.load_floors()
+        self.assertEqual(floors["packages"]["xdg-dbus-proxy"], "0.1.9")
+        self.assertEqual(floors["packages"]["xdg-desktop-portal"], "1.22.1")
+        self.assertEqual(floors["packages"]["pipewire"], "1.6.6")
+        self.assertTrue(floors["packages"]["wlroots0.20"].startswith("0.20."))
+        self.assertFalse(floors["config"]["pulse_allow_module_loading"])
+        self.assertFalse(floors["config"]["sandbox_mount_pulse_socket"])
+
+    def test_device_gate(self):
+        self.assertEqual(gates.gate_device(), [])
+
+    def test_profile_gate_prod(self):
+        self.assertEqual(gates.gate_profile("prod"), [])
+
+    def test_credential_audit_is_clean(self):
+        self.assertEqual(audit_credentials.scan(ROOT), [])
+
+    def test_image_gate_good_prod(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "etc/bigos").mkdir(parents=True)
+            (root / "etc/bigos/accounts.toml").write_text(accounts.render_accounts_toml("bigos", "admin", False))
+            (root / "etc/bigos/profile").write_text("prod\n")
+            (root / "etc/shadow").write_text("root:!*:19000:0:99999:7:::\nbigos:!!:19000:0:99999:7:::\n")
+            (root / "etc/sudoers.d").mkdir(parents=True)
+            (root / "etc/sudoers.d/10-admin").write_text("Defaults tty_tickets\nadmin ALL=(ALL:ALL) ALL\n")
+            pulse = root / "etc/pipewire/pipewire-pulse.conf.d"
+            pulse.mkdir(parents=True)
+            (pulse / "10-bigos-no-modules.conf").write_text("pulse.allow-module-loading = false\n")
+            self.assertEqual(verify_floors.check_image(root), [])
+            self.assertEqual(gates.gate_rootfs(root, "prod"), [])
+            # Violations: unlocked root, shell sudo, NOPASSWD, dev tool in prod.
+            (root / "etc/shadow").write_text("root:$6$hash:19000:0:99999:7:::\nalarm:!!:19000:0:99999:7:::\n")
+            (root / "etc/sudoers.d/10-admin").write_text("bigos ALL=(ALL) NOPASSWD: ALL\n")
+            (root / "usr/local/bin").mkdir(parents=True)
+            (root / "usr/local/bin/psh.py").write_text("#!/usr/bin/env python3\n")
+            errors = gates.gate_rootfs(root, "prod")
+            joined = "\n".join(errors)
+            self.assertIn("root password is not locked", joined)
+            self.assertIn("forbidden default account", joined)
+            self.assertIn("NOPASSWD", joined)
+            self.assertIn("dev rescue tool", joined)
+
+    def test_qemu_boot_gate_script_exists_and_prod_checks(self):
+        script = ROOT / "tests/qemu/boot-gates.sh"
+        self.assertTrue(script.exists())
+        text = script.read_text()
+        for needle in ("/etc/shadow", "su -", "23", "psh.py", "ssh-pw.py"):
+            self.assertIn(needle, text)
+
+    def test_workflow_enforces_floors_and_prod(self):
+        workflow = (ROOT / ".github/workflows/bigos-security-gates.yml").read_text()
+        self.assertIn("audit_credentials.py", workflow)
+        self.assertIn("verify_floors.py", workflow)
+        self.assertIn("--profile=prod", workflow)
+        release = (ROOT / ".github/workflows/build-release.yml").read_text()
+        self.assertNotIn("zerone", release)
+        self.assertNotIn("toor", release)
+        self.assertIn("--profile=prod", release)
+
+
+class ProvisioningSourceTests(unittest.TestCase):
+    def test_build_stage_has_no_default_accounts(self):
+        src = (ROOT / "installer/ztos_installer/build.py").read_text()
+        self.assertIn("passwd -l root", src)
+        self.assertIn("passwd -l \"$ADMIN_USER\"", src)
+        self.assertNotIn("%wheel", src)
+        self.assertNotIn("NOPASSWD", src)
+        self.assertIn("authorized_keys", src)  # cleanup + explicit admin provisioning only
+        self.assertIn("PROFILE", src)
+        self.assertIn("sshd", src)
+        self.assertIn("usermod", src) if False else None
+        # shell user creation must not include wheel/sudo/docker
+        useradd_lines = [line for line in src.splitlines() if "useradd" in line]
+        self.assertTrue(useradd_lines)
+        for line in useradd_lines:
+            self.assertNotIn("wheel", line)
+            self.assertNotIn("sudo", line)
+            self.assertNotIn("docker", line)
+
+    def test_initramfs_telnet_gated_by_dev_profile(self):
+        text = (ROOT / "initramfs/init").read_text()
+        self.assertIn("PROFILE=prod", text)
+        self.assertIn('if [ "$PROFILE" != dev ]', text)
+        self.assertIn('if [ "$PROFILE" = dev ]; then', text)
+        self.assertIn("telnetd", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

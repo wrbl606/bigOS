@@ -1,0 +1,5 @@
+#!/bin/sh
+# bigOS hardware crash-loop guard. Consumes the device layer's driver-guards.toml.
+set -eu
+export PYTHONPATH=/usr/local/lib${PYTHONPATH:+:$PYTHONPATH}
+exec python3 -m bigos.hwguard "$@"

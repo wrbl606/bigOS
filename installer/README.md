@@ -17,9 +17,11 @@ installer/ztos doctor               is this computer ready?
 installer/ztos build --target gsi   the generic system image alone (for ztConflo)
 ```
 
-> **Default Credentials:**
-> - **Username:** `zerone`
-> - **Password:** `toor` (has full `sudo` privileges)
+> **Zero default credentials:** bigOS creates no default password. The shell
+> user (`bigos`, UID 1000) is locked and has no sudo/wheel privileges; the
+> first boot forces lock-screen passcode creation. Root is locked. Provision
+> admin access explicitly with `--admin-key-file` and `--profile=dev` when
+> needed; `--profile=prod` (default) omits rescue tools and disables sshd.
 
 
 ## What you need

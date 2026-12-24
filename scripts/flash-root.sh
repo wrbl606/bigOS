@@ -23,7 +23,7 @@ CHUNK=${2:-256}
 PART=/dev/sda25
 HOST=172.16.42.2
 PORT=5557
-PSH=$ROOT/scripts/psh.py
+PSH=$ROOT/scripts/dev/psh.py
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 

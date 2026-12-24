@@ -1,0 +1,59 @@
+name: bigOS Security Gates
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phase0-phase1-gates:
+    name: Static gates, floors, provisioning and sandbox unit checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Credential and privilege audit (Phase 0)
+        run: python3 bigos/tools/audit_credentials.py --json
+      - name: CVE package floors and PipeWire config invariants
+        run: python3 bigos/tools/verify_floors.py
+      - name: Device contract validation
+        run: |
+          python3 bigos/tools/gates.py device
+          python3 -m bigos.cli device-validate devices/qemu-virt/device.toml
+          python3 -m bigos.cli device-validate devices/samsung-starlte/device.toml
+      - name: Unit tests (provisioning, sandbox, portals, iald, mediad, hwguard)
+        run: python3 -m unittest discover -s tests -v
+      - name: Profile gate (prod omits rescue resources)
+        run: python3 bigos/tools/gates.py profile --profile prod
+
+  qemu-security-gate:
+    name: QEMU build and in-image security gate (prod profile)
+    runs-on: ubuntu-24.04
+    needs: phase0-phase1-gates
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison dosfstools e2fsprogs flex libarchive-tools libelf-dev libssl-dev \
+            mtools qemu-user-static binfmt-support util-linux xz-utils zstd curl python3
+      - name: Configure namespaces
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo mount --make-rprivate /
+          sudo usermod --add-subuids 100000-165535 runner || true
+          sudo usermod --add-subgids 100000-165535 runner || true
+          sudo systemctl restart systemd-binfmt.service || true
+      - name: Build QEMU image with prod profile (no default credentials)
+        run: |
+          sudo python3 installer/ztos build --target qemu --profile=prod --user bigos --hostname bigos --timezone UTC
+      - name: In-image gates (locked root, non-sudo shell, no rescue/telnet in prod)
+        run: |
+          sudo python3 bigos/tools/verify_floors.py --root build/ztos/qemu/root --chroot
+          sudo python3 bigos/tools/gates.py rootfs build/ztos/qemu/root --profile prod

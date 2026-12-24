@@ -13,7 +13,7 @@ OUT=${1:-$ROOT/out/screen.png}
 PHONE=172.16.42.1
 HOST=172.16.42.2
 PORT=5561
-SSH="$ROOT/scripts/ssh-pw.py alarm "${ZT_PW:-alarm},root" $PHONE"
+SSH="$ROOT/scripts/dev/ssh-pw.py alarm "${ZT_PW:-alarm},root" $PHONE"
 
 $SSH "su -c '
 	for c in kwin_wayland Hyprland phoc; do

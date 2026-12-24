@@ -1,0 +1,18 @@
+# Security patch floors verified by installer/CI (bigos/tools/verify_floors.py
+# and inside the build namespace after pacman -S).
+# Names are Arch Linux package names; versions are compared with `vercmp`.
+schema = 1
+
+[packages]
+"xdg-dbus-proxy" = "0.1.9"          # CVE-2026-94422 reply-serial --filter bypass
+"xdg-desktop-portal" = "1.22.1"     # CVE-2026-55889 predictable GRand PRNG
+"pipewire" = "1.6.6"                # CVE-2026-5674 PulseAudio dlopen sandbox escape
+"wlroots0.20" = "0.20.0"            # API-breaking across 0.20.x; pin series
+"bubblewrap" = "0.8.0"              # mandatory launcher sandbox
+
+[config]
+# Never mount the PulseAudio compat socket into a sandbox; disable module loading.
+pulse_allow_module_loading = false
+sandbox_mount_pulse_socket = false
+sandbox_dbus_proxy_filter = true
+sandbox_security_context_v1 = true
