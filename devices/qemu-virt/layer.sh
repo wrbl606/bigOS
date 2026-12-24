@@ -10,6 +10,15 @@ PARTLABEL=ztos-root  /          ext4  rw,relatime  0 1
 PARTLABEL=ztos-esp   /boot/efi  vfat  rw,relatime,fmask=0077,dmask=0077  0 2
 FSTAB
 mkdir -p "$R/boot/efi"
+# QEMU virt has no built-in storage/GPU; these are modules on the distro
+# kernel. Force them into the initramfs so root=PARTLABEL and the virtio-gpu
+# console work before udev would otherwise load them.
+QEMU_MODULES='MODULES=(virtio_pci virtio_blk virtio_gpu virtio_net virtio_rng)'
+if grep -q '^MODULES=' "$R/etc/mkinitcpio.conf"; then
+	sed -i "s|^MODULES=.*|$QEMU_MODULES|" "$R/etc/mkinitcpio.conf"
+else
+	echo "$QEMU_MODULES" >> "$R/etc/mkinitcpio.conf"
+fi
 step "making the start-up image (initramfs)"
 ch mkinitcpio -P > /dev/null 2>&1 || ch mkinitcpio -P
 # what the boot partition takes, readable outside this namespace
