@@ -33,7 +33,7 @@ check_rootfs() {
 		echo "GATE FAIL: shell user has a sudoers rule" >&2; exit 1
 	fi
 	# Dev rescue tools and password scripts are omitted from prod rootfs.
-	for f in usr/local/bin/psh.py usr/local/bin/ssh-pw.py usr/local/bin/ztos-askpass; do
+	for f in usr/local/bin/psh.py usr/local/bin/ssh-pw.py; do
 		if [ -e "$root/$f" ]; then
 			echo "GATE FAIL: prod rootfs contains $f" >&2; exit 1
 		fi

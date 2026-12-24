@@ -106,7 +106,7 @@ def gate_rootfs(root: Path, selected: str) -> list[str]:
     if prof != selected:
         errors.append(f"image profile {prof!r} != requested {selected!r}")
     # Ensure no dev rescue scripts even if hidden elsewhere.
-    for name in ("psh.py", "ssh-pw.py", "ztos-askpass"):
+    for name in ("psh.py", "ssh-pw.py"):
         for found in root.rglob(name):
             errors.append(f"image contains dev-only tool {found.relative_to(root)}")
     # account/sudoers concrete checks

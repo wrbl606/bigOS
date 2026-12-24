@@ -487,6 +487,8 @@ ln -sf ../bigos-mediad.service "$R/etc/systemd/user/default.target.wants/bigos-m
 install -Dm644 /dev/stdin "$R/etc/tmpfiles.d/bigos.conf" <<TMPFILES
 d /run/bigos 0770 root $USERNAME -
 d /run/bigos/app 0770 root $USERNAME -
+d /var/lib/bigos 0755 root root -
+d /var/lib/bigos/apps 0700 root root -
 TMPFILES
 for u in systemd-networkd getty@tty1; do
 	ch systemctl disable "$u" > /dev/null 2>&1 || true

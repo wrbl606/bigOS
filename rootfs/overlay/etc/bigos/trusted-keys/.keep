@@ -1,0 +1,2 @@
+# Root-owned minisign public keys (one *.pub per trusted app signer) live here.
+# The launcher fails closed when this directory has no keys.
