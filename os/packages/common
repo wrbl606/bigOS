@@ -20,7 +20,7 @@ rtkit
 pipewire-pulse
 pipewire-alsa
 wireplumber
-libcryptsetup
+cryptsetup
 libseccomp
 minisign
 python-gobject
