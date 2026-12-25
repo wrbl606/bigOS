@@ -384,10 +384,12 @@ A 64-hex PSK from the old `wpa_supplicant` file can be reused as
 `wifi-sec.psk`, so the password need not be typed again. `zboot-wifi` is the
 path for an image without a desktop.
 
-The default target is `graphical.target`; `zboot-session
-plasma-mobile|phosh|hyprland|gnome` picks what greetd starts and restarts the
-session cleanly. Two things greetd needs for that, both set on the phone by
-hand (greetd is not part of the image build):
+The default target is `graphical.target`; `zboot-session [ztmetro|phosh]`
+picks what greetd starts and restarts the session cleanly. ztMETRO remains
+the default; on dev images `zboot-session phosh` starts the experimental
+parallel Phosh session (see [docs/PHOSH.md](docs/PHOSH.md)). Two things greetd
+needs for that, both set on the phone by hand (greetd is not part of the
+image build):
 
 * `/etc/pam.d/greetd` carries `session optional pam_systemd.so type=wayland`
   before the `system-local-login` include. Without it the logind session is
@@ -395,9 +397,6 @@ hand (greetd is not part of the image build):
 * `zboot-session` removes `/run/greetd.run` before restarting greetd, so the
   restart runs `[initial_session]` (a `user` class session) again rather than
   `[default_session]` (a `greeter` class one).
-
-`gnome` is stock GNOME Shell 51; the mobile fork is not packaged for Arch
-Linux ARM.
 
 ## ztMETRO
 
@@ -655,10 +654,12 @@ runtime-only and gone after a reboot:
 
 Not tried yet: `panfrost.transparent_hugepage=0` (needs a new boot image).
 
-Phosh does not start: phoc comes up on Panfrost, then phosh asks for its home
-bar as a layer surface of height 0 and phoc ends the connection (`height 0
-requested without setting top and bottom anchors`). Pinning the output to
-scale 2 in `/etc/phosh/phoc.ini` did not change that.
+Phosh bring-up: an earlier test found phoc coming up on Panfrost, then
+phosh asking for its home bar as a layer surface of height 0 and phoc ending
+the connection (`height 0 requested without setting top and bottom anchors`);
+pinning the output to scale 2 in `/etc/phosh/phoc.ini` did not change that.
+This is tracked with the parallel-session migration in
+[docs/PHOSH.md](docs/PHOSH.md).
 
 ## Known issue: black spikes drawn by the panel
 

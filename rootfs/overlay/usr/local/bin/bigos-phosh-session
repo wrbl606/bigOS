@@ -1,0 +1,70 @@
+#!/bin/sh
+# Experimental Phosh session for bigOS (dev images), started by greetd in
+# place of ztmetro-session. Keeps the same log rotation style as
+# ztmetro-session; the default session stays ztMETRO until Phosh reaches
+# parity (see docs/PHOSH.md).
+set -u
+
+log=${XDG_STATE_HOME:-$HOME/.local/state}/phosh.log
+mkdir -p "$(dirname "$log")"
+for i in 4 3 2 1; do [ -f "$log.$i" ] && mv -f "$log.$i" "$log.$((i+1))"; done
+[ -f "$log" ] && mv "$log" "$log.1"
+
+say() { echo "$(date '+%F %T') bigos-phosh-session: $*" >> "$log"; }
+
+# Session identity. Phosh's gnome-session needs to see a GNOME-like Wayland
+# session; keep any variables the caller already set (greetd/manual testing).
+export XDG_SESSION_TYPE=wayland
+export GDK_BACKEND="${GDK_BACKEND:-wayland}"
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Phosh:GNOME}"
+export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-phosh}"
+export DESKTOP_SESSION="${DESKTOP_SESSION:-phosh}"
+export MOZ_ENABLE_WAYLAND="${MOZ_ENABLE_WAYLAND:-1}"
+
+# starlte / Panfrost graphics contract. Prefer the device layer's quirk value;
+# these defaults are the safe bring-up values when the file is absent.
+if [ -z "${PAN_MAX_AFBC_PACKING_RATIO:-}" ] && [ -r /vendor/ztos/graphics-quirks.env ]; then
+	PAN_MAX_AFBC_PACKING_RATIO=$(sed -n 's/^PAN_MAX_AFBC_PACKING_RATIO=//p' /vendor/ztos/graphics-quirks.env | tail -n 1)
+fi
+: "${WLR_BACKENDS:=drm,libinput}"
+: "${WLR_RENDERER:=gles2}"
+: "${PAN_MAX_AFBC_PACKING_RATIO:=0}"
+export WLR_BACKENDS WLR_RENDERER PAN_MAX_AFBC_PACKING_RATIO
+
+# Optional dev overrides, one VAR=value per line.
+envf=${XDG_CONFIG_HOME:-$HOME/.config}/bigos/phosh.env
+if [ -f "$envf" ]; then
+	set -a
+	# shellcheck disable=SC1090
+	. "$envf"
+	set +a
+fi
+
+# Hand the framebuffer boot splash over once Phoc owns the Wayland socket.
+# The splash watches DRM master itself; `done` ends its published tree.
+(
+	runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+	i=0
+	while [ ! -S "$runtime/wayland-0" ] && [ "$i" -lt 120 ]; do
+		sleep 0.25
+		i=$((i + 1))
+	done
+	if [ -S "$runtime/wayland-0" ] && [ -d /run/ztos-splash ]; then
+		: > /run/ztos-splash/done 2>/dev/null || true
+	fi
+) &
+
+if [ -x /usr/bin/phosh-session ]; then
+	say "starting /usr/bin/phosh-session"
+	/usr/bin/phosh-session "$@" >>"$log" 2>&1 &
+	pid=$!
+	trap 'kill -TERM "$pid" 2>/dev/null' TERM INT HUP
+	wait "$pid"; status=$?
+	while kill -0 "$pid" 2>/dev/null; do wait "$pid"; status=$?; done
+	say "phosh session ended with status $status"
+	exit "$status"
+fi
+
+say "phosh-session not installed; exiting"
+echo "bigos-phosh-session: /usr/bin/phosh-session is not installed (dev-only package list: os/packages/phosh)" >&2
+exit 127

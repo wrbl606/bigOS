@@ -1,5 +1,7 @@
 # ztOS: straight into the ztMETRO session as the phone's user (there is no
 # keyboard to log in with; the screen lock is ztMETRO's own).
+# Dev images also install the experimental Phosh session; switch with
+# `zboot-session phosh` (see docs/PHOSH.md); the default stays ztMETRO.
 [terminal]
 vt = 1
 

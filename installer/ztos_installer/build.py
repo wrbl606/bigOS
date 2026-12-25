@@ -153,9 +153,13 @@ def gsi_version() -> str:
     return (ROOT / "VERSION").read_text().split()[0].split("-")[0]
 
 
-def packages(target: str) -> list:
+def packages(target: str, profile: str = "prod") -> list:
     names = []
     paths = [OS / "packages" / "common"]
+    # Experimental Phosh session packages stay out of prod images
+    # (docs/PHOSH.md). Dev images carry both sessions; ztMETRO stays default.
+    if profile == "dev":
+        paths.append(OS / "packages" / "phosh")
     if target in DEVICES:
         paths.append(ROOT / "devices" / DEVICES[target] / "packages.txt")
     for path in paths:
@@ -365,8 +369,14 @@ while read -r fname fmin; do
 done < "$FLOORFILE"
 rm -f "$FLOORFILE"
 
-step "removing the other desktops (ztMETRO is the only shell)"
-for p in sddm gdm lightdm hyprland plasma-workspace kwin phosh phoc gnome-shell weston sway; do
+if [ "$PROFILE" = dev ]; then
+	step "removing the other desktops (dev keeps the parallel Phosh session)"
+	OTHER_DESKTOPS="sddm gdm lightdm hyprland plasma-workspace kwin weston sway"
+else
+	step "removing the other desktops (ztMETRO is the only shell)"
+	OTHER_DESKTOPS="sddm gdm lightdm hyprland plasma-workspace kwin phosh phoc gnome-shell weston sway"
+fi
+for p in $OTHER_DESKTOPS; do
 	ch pacman -Qq "$p" > /dev/null 2>&1 && ch $P -Rns "$p" || true
 done
 
@@ -710,7 +720,7 @@ def run_stage(s: Settings, log: Path) -> None:
     env = {
         "ROOTFS": str(s.dir / "root"), "SRC": str(ROOT), "STAGEDIR": str(stage_dir),
         "TARGET": s.target, "ARCH": s.machine, "TARBALL": str(s.tarball),
-        "OUTPUT": "tar" if s.target in TAR_TARGETS else "ext4", "PACKAGES": " ".join(packages(s.target)), "USERNAME": s.user,
+        "OUTPUT": "tar" if s.target in TAR_TARGETS else "ext4", "PACKAGES": " ".join(packages(s.target, s.profile)), "USERNAME": s.user,
         "ADMIN_USER": s.admin_user, "ADMIN_KEY": s.resolved_admin_key(), "PROFILE": s.profile,
         "FLOORS": floors_env(), "PASSWORD": s.password or "", "HOSTNAME": s.hostname,
         "FIRSTBOOT_SEED": (Path(s.firstboot_seed).read_text().strip() if s.firstboot_seed else ""),

@@ -62,6 +62,20 @@ for mod in manifest.py sandbox.py launcher.py appctl.py accounts.py updater.py u
 done
 put /usr/local/bin/bigos-updated "$ROOT/rootfs/overlay/usr/local/bin/bigos-updated" 0100755 0 0
 put /usr/local/bin/bigos-app-launch "$ROOT/rootfs/overlay/usr/local/bin/bigos-app-launch" 0100755 0 0
+# Parallel experimental Phosh session (dev-only; docs/PHOSH.md). The packages
+# come from a --profile=dev image build; this keeps the session scripts/config
+# current when patching an already-built dev root.
+put /usr/local/bin/bigos-phosh-session "$ROOT/rootfs/overlay/usr/local/bin/bigos-phosh-session" 0100755 0 0
+put /usr/local/sbin/zboot-session "$ROOT/rootfs/overlay/usr/local/sbin/zboot-session" 0100755 0 0
+if ! is_dir /etc/phosh; then
+	printf 'mkdir /etc/phosh\n' >> "$CMDS"
+fi
+put /etc/phosh/phoc.ini "$ROOT/devices/samsung-starlte/overlay/etc/phosh/phoc.ini" 0100644 0 0
+if ! is_dir /usr/share/wayland-sessions; then
+	printf 'mkdir /usr/share/wayland-sessions\n' >> "$CMDS"
+fi
+put /usr/share/wayland-sessions/phosh.desktop \
+	"$ROOT/rootfs/overlay/usr/share/wayland-sessions/phosh.desktop" 0100644 0 0
 put /etc/systemd/system/bigos-updated.service \
 	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-updated.service" 0100644 0 0
 put /etc/systemd/system/bigos-app@.service \

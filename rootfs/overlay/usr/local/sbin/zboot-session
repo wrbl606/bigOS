@@ -1,7 +1,42 @@
 #!/bin/sh
-# ztMETRO is the only shell bigOS ships (blank shell + lock screen).
+# Pick which session greetd starts: zboot-session [ztmetro|phosh]
+# No argument prints the current greetd command. ztMETRO is the default; the
+# Phosh session is dev-only (docs/PHOSH.md).
 set -e
+. /usr/lib/ztos/user.sh
 case "${1:-}" in
-""|ztmetro) grep -m1 '^command' /etc/greetd/config.toml; exit 0 ;;
-*) echo "usage: zboot-session [ztmetro]" >&2; exit 2 ;;
+"")
+	grep -m1 '^command' /etc/greetd/config.toml
+	exit 0
+	;;
+ztmetro)
+	CMD=/usr/local/bin/ztmetro-session
+	;;
+phosh)
+	if [ "$(cat /etc/bigos/profile 2>/dev/null || true)" != dev ]; then
+		echo "zboot-session: the Phosh session is dev-only (profile is not dev)" >&2
+		exit 1
+	fi
+	CMD=/usr/local/bin/bigos-phosh-session
+	;;
+*)
+	echo "usage: zboot-session [ztmetro|phosh]" >&2
+	exit 2
+	;;
 esac
+# Update the template too, or ztos-user-dropins puts the old command back.
+for f in /etc/greetd/config.toml /usr/lib/ztos/user-templates/etc/greetd/config.toml; do
+	if [ -f "$f" ]; then
+		sed -i "s|^command = .*|command = \"$CMD\"|" "$f"
+	fi
+done
+grep '^command' /etc/greetd/config.toml
+# "systemctl restart greetd" leaves the old compositor running: the new session
+# then cannot take the display and the panel falls back to the text console.
+# End the user's session completely first, and drop greetd's run file so the
+# restart uses [initial_session] again: [default_session] is a "greeter" class
+# session, in which Mutter refuses to start ("Failed to find any matching
+# session"). Detached, because the caller is usually that same user over ssh
+# and goes down with it.
+systemd-run --no-block --collect --unit=zboot-session-reset sh -c \
+	"systemctl stop greetd; loginctl terminate-user $ZTOS_USER; sleep 4; pkill -9 -u $ZTOS_USER; sleep 1; rm -f /run/greetd.run; systemctl start greetd"

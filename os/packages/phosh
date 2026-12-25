@@ -1,0 +1,15 @@
+# bigOS dev-only experimental Phosh session.
+# Installed only for --profile=dev builds; prod images stay ztMETRO-only.
+# All packages must come from Arch Linux ARM core/extra (installer gate).
+phosh
+phoc
+phosh-mobile-settings
+phosh-tour
+stevia
+xdg-desktop-portal-phosh
+gnome-session
+gnome-settings-daemon
+# pulled by phosh on Arch, listed so the session contract is visible:
+gnome-shell
+upower
+iio-sensor-proxy

@@ -83,6 +83,10 @@
 - Flutter integration uses the official Flutter Linux GTK embedder over
   Wayland (no `flutter-pi` / `flutter-embedded-linux`); the UI process is
   separate from the headless worker.
+- A parallel, dev-only Phoc + Phosh session is scaffolded for migration off
+  ztMETRO (`docs/PHOSH.md`, `os/packages/phosh`, `bigos-phosh-session`,
+  `zboot-session phosh`). ztMETRO stays the default and prod images do not
+  carry the Phosh packages.
 
 ## Track B — Device generalization (starlte)
 - `devices/samsung-starlte/device.toml` encodes display modes
