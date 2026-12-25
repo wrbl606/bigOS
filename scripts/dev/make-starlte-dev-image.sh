@@ -18,7 +18,7 @@ SEED=${BIGOS_DEV_SEED:-$ROOT/build/dev/firstboot.seed}
 
 [ -s "$SRC" ] || { echo "missing source image: $SRC" >&2; exit 1; }
 [ -s "$PUB" ] || { echo "missing dev public key: $PUB (generate: ssh-keygen -t ed25519 -N '' -f $KEY)" >&2; exit 1; }
-[ -s "$SEED" ] || { echo "missing first-boot seed: $SEED (e.g. printf 'pin:7391\\n' > $SEED; chmod 600 $SEED)" >&2; exit 1; }
+[ -s "$SEED" ] || { echo "missing first-boot seed: $SEED (e.g. printf 'pin:2137\\n' > $SEED; chmod 600 $SEED)" >&2; exit 1; }
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT

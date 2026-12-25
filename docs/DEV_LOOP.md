@@ -16,8 +16,8 @@ development exceptions behind the dev profile paths; `verify_floors.py` and
 - Dev-only admin access: key-only SSH (`admin@172.16.42.1`) with
   `build/dev/admin_ed25519` and passwordless sudo. The key, its `.pub` and
   `build/dev/firstboot.seed` are local, git-ignored build inputs.
-- Default dev first-boot seed: `pin:7391`; the shell lock screen uses PIN
-  `7391`. Provisioning writes `/var/lib/bigos/provisioned`.
+- Default dev first-boot seed: `pin:2137`; the shell lock screen uses PIN
+  `2137`. Provisioning writes `/var/lib/bigos/provisioned`.
 - Phone device is reachable once provisioned at `172.16.42.1/24`; the host
   USB gadget interface matches MAC `02:5a:42:00:00:02` (normally
   `enx025a42000002`) and should hold `172.16.42.2/24`.
@@ -82,7 +82,7 @@ Generate the dev key and seed if missing:
 ```sh
 mkdir -p build/dev
 ssh-keygen -q -t ed25519 -N '' -C bigos-dev -f build/dev/admin_ed25519
-printf 'pin:7391\n' > build/dev/firstboot.seed
+printf 'pin:2137\n' > build/dev/firstboot.seed
 chmod 600 build/dev/admin_ed25519 build/dev/firstboot.seed
 ```
 
