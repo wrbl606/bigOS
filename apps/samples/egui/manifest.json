@@ -1,0 +1,11 @@
+{
+  "app_id": "com.bigos.sample.egui",
+  "name": "egui Sample",
+  "version": "0.1.0",
+  "entrypoint": "bin/bigos-sample-egui",
+  "bundle": ".",
+  "capabilities": [
+    "display.window"
+  ],
+  "description": "bigOS UI toolkit comparison sample: egui/eframe immediate-mode Rust UI on winit/Wayland with the glow (OpenGL ES) renderer."
+}

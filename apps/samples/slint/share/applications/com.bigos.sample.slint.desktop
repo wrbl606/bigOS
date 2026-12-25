@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Slint Sample
+Comment=bigOS UI toolkit sample (Slint)
+Exec=/usr/local/bin/bigos-app-launch com.bigos.sample.slint
+TryExec=/usr/local/bin/bigos-app-launch
+Icon=com.bigos.sample.slint
+Terminal=false
+Categories=Development;System;

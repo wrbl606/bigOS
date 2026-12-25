@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Updates — Tauri Sample</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="header">
+        <h1>Updates</h1>
+        <span class="badge">Tauri 2</span>
+      </header>
+      <p class="subtitle">bigOS sample · Rust host + WebKitGTK webview</p>
+
+      <section class="card" aria-label="Update status">
+        <div class="status-row">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="status" class="status">Update available</span>
+          <span id="percent" class="percent">35%</span>
+        </div>
+        <p id="detail" class="detail">0.2.3-BETA-1.3 · 48 MB · signed</p>
+
+        <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="35">
+          <div id="fill" class="progress-fill"></div>
+          <div class="progress-shimmer"></div>
+        </div>
+
+        <div class="actions">
+          <button id="check" type="button">Check</button>
+          <button id="download" type="button">Download</button>
+          <button id="install" type="button" class="primary">Install</button>
+        </div>
+      </section>
+
+      <h2 class="section">RELEASE NOTES</h2>
+      <ul id="notes" class="notes"></ul>
+
+      <footer class="footer">Drag to scroll · Tauri sample 0.1.0</footer>
+    </main>
+    <script src="main.js"></script>
+  </body>
+</html>

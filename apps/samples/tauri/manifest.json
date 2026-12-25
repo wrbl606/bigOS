@@ -1,0 +1,11 @@
+{
+  "app_id": "com.bigos.sample.tauri",
+  "name": "Tauri Sample",
+  "version": "0.1.0",
+  "entrypoint": "bin/bigos-sample-tauri",
+  "bundle": ".",
+  "capabilities": [
+    "display.window"
+  ],
+  "description": "bigOS UI toolkit comparison sample: Tauri 2 with a static web frontend on WebKitGTK."
+}

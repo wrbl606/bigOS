@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Qt Quick Sample
+Comment=bigOS UI toolkit sample (Qt Quick 6)
+Exec=/usr/local/bin/bigos-app-launch com.bigos.sample.qtquick
+TryExec=/usr/local/bin/bigos-app-launch
+Icon=com.bigos.sample.qtquick
+Terminal=false
+Categories=Development;System;

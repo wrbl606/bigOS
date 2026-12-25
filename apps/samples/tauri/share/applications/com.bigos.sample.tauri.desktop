@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tauri Sample
+Comment=bigOS UI toolkit sample (Tauri 2 / WebKitGTK)
+Exec=/usr/local/bin/bigos-app-launch com.bigos.sample.tauri
+TryExec=/usr/local/bin/bigos-app-launch
+Icon=com.bigos.sample.tauri
+Terminal=false
+Categories=Development;System;

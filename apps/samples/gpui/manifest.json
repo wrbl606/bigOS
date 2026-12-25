@@ -1,0 +1,11 @@
+{
+  "app_id": "com.bigos.sample.gpui",
+  "name": "GPUI Sample",
+  "version": "0.1.0",
+  "entrypoint": "bin/bigos-sample-gpui",
+  "bundle": ".",
+  "capabilities": [
+    "display.window"
+  ],
+  "description": "bigOS UI toolkit comparison sample: GPUI (Zed's Rust UI framework) on Wayland via wgpu."
+}

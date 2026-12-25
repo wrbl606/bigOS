@@ -1,0 +1,11 @@
+{
+  "app_id": "com.bigos.sample.gtk4",
+  "name": "GTK4 Rust Sample",
+  "version": "0.1.0",
+  "entrypoint": "bin/bigos-sample-gtk4",
+  "bundle": ".",
+  "capabilities": [
+    "display.window"
+  ],
+  "description": "bigOS UI toolkit comparison sample: GTK4 + Rust (gtk4-rs, native Wayland)."
+}

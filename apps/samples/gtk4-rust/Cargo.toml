@@ -1,0 +1,9 @@
+[package]
+name = "bigos-sample-gtk4"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+gtk4 = { version = "0.11", features = ["v4_12"] }

@@ -1,0 +1,11 @@
+{
+  "app_id": "com.bigos.sample.qtquick",
+  "name": "Qt Quick Sample",
+  "version": "0.1.0",
+  "entrypoint": "bin/bigos-sample-qtquick",
+  "bundle": ".",
+  "capabilities": [
+    "display.window"
+  ],
+  "description": "bigOS UI toolkit comparison sample: Qt Quick 6 (QML, OpenGL scene graph)."
+}

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=egui Sample
+Comment=bigOS UI toolkit sample (Rust + egui/eframe)
+Exec=/usr/local/bin/bigos-app-launch com.bigos.sample.egui
+TryExec=/usr/local/bin/bigos-app-launch
+Icon=com.bigos.sample.egui
+Terminal=false
+Categories=Development;System;

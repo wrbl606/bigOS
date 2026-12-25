@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { Palette, ScrollView } from "std-widgets.slint";
+
+component SampleButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: 40px;
+    horizontal-stretch: 1;
+    border-radius: 10px;
+    border-width: 1px;
+    background: root.primary ? #3b82f6 : #243040;
+    border-color: root.primary ? #60a5fa : #334155;
+
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.label;
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Updates — Slint Sample";
+    preferred-width: 360px;
+    preferred-height: 740px;
+    background: #0b0d10;
+    no-frame: true;
+
+    in-out property <string> status-text: "Update available";
+    in-out property <string> detail-text: "0.2.3-BETA-1.3 · 48 MB · signed";
+    in-out property <string> percent-text: "35%";
+    in-out property <float> fraction: 0.35;
+    in-out property <float> pulse: 0.0;
+    in property <[string]> notes: [
+        "Signed update channels for package and boot artifacts",
+        "Offline rollback to the previous root snapshot",
+        "Panfrost AFBC repacking stays in the device layer",
+        "First-boot PIN provisioning uses the passcode vault",
+        "Sandboxed app UIDs get private state directories",
+        "Wayland surfaces share the compositor frame clock",
+        "Touch scrolling with kinetic deceleration",
+        "System fonts and high-DPI scaling",
+        "Virtual keyboard and IME integration",
+        "Portal-based file chooser access",
+        "Accessibility tree bridged to AT-SPI",
+        "Low-memory footprint on 4 GB devices"
+    ];
+
+    callback check();
+    callback download();
+    callback install();
+
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+    }
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 14px;
+
+        HorizontalLayout {
+            spacing: 10px;
+
+            Text {
+                horizontal-stretch: 1;
+                text: "Updates";
+                color: #f8fafc;
+                font-size: 30px;
+                font-weight: 800;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                width: 92px;
+                height: 28px;
+                border-radius: 14px;
+                background: #ff6b35;
+
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: "Slint";
+                    color: #1b0b04;
+                    font-size: 12px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Text {
+            text: "bigOS sample · Slint + winit/Wayland + FemtoVG";
+            color: #94a3b8;
+            font-size: 13px;
+        }
+
+        Rectangle {
+            height: card_layout.preferred-height;
+            border-radius: 18px;
+            border-width: 1px;
+            border-color: #273241;
+            background: #151a21;
+
+            card_layout := VerticalLayout {
+                width: parent.width;
+                padding: 16px;
+                spacing: 9px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Text {
+                        text: "●";
+                        color: #93c5fd;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.status-text;
+                        color: #f8fafc;
+                        font-size: 18px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: root.percent-text;
+                        color: #93c5fd;
+                        font-size: 14px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Text {
+                    text: root.detail-text;
+                    color: #94a3b8;
+                    font-size: 13px;
+                }
+
+                Rectangle {
+                    height: 10px;
+                    border-radius: 5px;
+                    background: #1f2937;
+                    clip: true;
+
+                    Rectangle {
+                        x: 0;
+                        y: 0;
+                        height: parent.height;
+                        width: max(parent.width * root.fraction, 8px);
+                        border-radius: 5px;
+                        background: #3b82f6;
+                    }
+
+                    Rectangle {
+                        y: 0;
+                        width: min(56px, parent.width);
+                        height: parent.height;
+                        border-radius: 5px;
+                        background: #bfdbfe;
+                        opacity: 0.75;
+                        x: (parent.width - self.width) * root.pulse;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    SampleButton {
+                        label: "Check";
+                        clicked => { root.check(); }
+                    }
+
+                    SampleButton {
+                        label: "Download";
+                        clicked => { root.download(); }
+                    }
+
+                    SampleButton {
+                        label: "Install";
+                        primary: true;
+                        clicked => { root.install(); }
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: "RELEASE NOTES";
+            color: #64748b;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            vertical-scrollbar-policy: as-needed;
+            horizontal-scrollbar-policy: always-off;
+
+            VerticalLayout {
+                width: parent.width;
+                spacing: 8px;
+
+                for note in root.notes : Rectangle {
+                    height: 54px;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    border-color: #1f2933;
+                    background: #12171d;
+
+                    Text {
+                        x: 14px;
+                        width: parent.width - 28px;
+                        height: parent.height;
+                        text: note;
+                        color: #cbd5e1;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: "Drag to scroll · Slint sample 0.1.0";
+            color: #475569;
+            font-size: 11px;
+            horizontal-alignment: center;
+        }
+    }
+}

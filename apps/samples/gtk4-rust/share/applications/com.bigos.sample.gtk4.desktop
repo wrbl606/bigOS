@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GTK4 Rust Sample
+Comment=bigOS UI toolkit sample (GTK4 + Rust)
+Exec=/usr/local/bin/bigos-app-launch com.bigos.sample.gtk4
+TryExec=/usr/local/bin/bigos-app-launch
+Icon=com.bigos.sample.gtk4
+Terminal=false
+Categories=Development;System;
