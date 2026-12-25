@@ -111,7 +111,7 @@ if ! is_dir /var/lib/bigos/updates; then
 fi
 # Preserve the existing tmpfiles lines and add updater/mediad directories.
 debugfs -R 'dump /etc/tmpfiles.d/bigos.conf' "$OUT" "$TMP/tmpfiles" >/dev/null 2>&1 ||
-	printf 'd /run/bigos 0770 root bigos -\nd /run/bigos/app 0770 root bigos -\nd /var/lib/bigos 0755 root root -\nd /var/lib/bigos/apps 0700 root root -\n' > "$TMP/tmpfiles"
+	printf 'd /run/bigos 0770 root bigos -\nd /run/bigos/app 0770 root bigos -\nd /var/lib/bigos 0755 root root -\nd /var/lib/bigos/apps 0711 root root -\n' > "$TMP/tmpfiles"
 grep -q '/var/lib/bigos/mediad' "$TMP/tmpfiles" ||
 	printf 'd /var/lib/bigos/mediad 0700 bigos bigos -\n' >> "$TMP/tmpfiles"
 grep -q '/run/bigos-updates' "$TMP/tmpfiles" ||

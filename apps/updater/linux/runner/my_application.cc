@@ -40,6 +40,12 @@ static void my_application_activate(GApplication* application) {
   if (g_strcmp0(g_getenv("BIGOS_FLUTTER_IMPELLER"), "0") == 0) {
     fl_dart_project_set_enable_impeller(project, FALSE);
   }
+  // Optional: move the Dart UI isolate off GTK's main thread so input, Dart
+  // and presentation overlap instead of serializing on one thread.
+  if (g_strcmp0(g_getenv("BIGOS_FLUTTER_SEPARATE_UI_THREAD"), "1") == 0) {
+    fl_dart_project_set_ui_thread_policy(
+        project, FL_UI_THREAD_POLICY_RUN_ON_SEPARATE_THREAD);
+  }
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;

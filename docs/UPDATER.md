@@ -122,6 +122,13 @@ changes.
 - The app runner honors `BIGOS_FLUTTER_IMPELLER=0` from the device quirks via
   `fl_dart_project_set_enable_impeller(project, FALSE)`: Flutter release builds
   ignore `FLUTTER_ENGINE_SWITCH_*` environment flags.
+- For 60 fps on starlte, the device quirks use `PAN_MAX_AFBC_PACKING_RATIO=0`
+  (without `PAN_MESA_DEBUG=noafbc`, which costs ~12x on desktop GL),
+  `BIGOS_FLUTTER_BUFFER_SCALE=2` (the runner caps GTK's `wl_output.scale` at 2,
+  rendering 720x1344 and letting ztMETRO upscale to 1440x2960), and
+  `BIGOS_FLUTTER_SEPARATE_UI_THREAD=1` (Dart UI isolate off GTK's main thread).
+  The optional `BIGOS_FRAME_STATS=true` Dart define logs per-second frame
+  timings to the journal for diagnostics.
 - `bigos-app-launch <app_id>` starts `bigos-app@<id>.service` via the existing
   active-local-session polkit rule; `bigos-launch` refuses to run outside the
   app's dedicated UID. Each app gets a locked passwd/group entry

@@ -8,10 +8,57 @@ import 'dart:async';
 
 import 'package:bigos_update/bigos_update.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:metro_ui/metro_ui.dart';
 
+const bool _frameStats = bool.fromEnvironment('BIGOS_FRAME_STATS');
+
+void _startFrameStats() {
+  WidgetsFlutterBinding.ensureInitialized();
+  var frames = 0;
+  var buildUs = 0;
+  var rasterUs = 0;
+  var totalUs = 0;
+  var worstBuildUs = 0;
+  var worstRasterUs = 0;
+  void report(Timer _) {
+    if (frames == 0) return;
+    final view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final physical = view.physicalSize;
+    final dpr = view.devicePixelRatio;
+    // stdout -> systemd journal; the release build has no other diagnostics.
+    // ignore: avoid_print
+    print(
+      'BIGOS_FRAME_STATS n=$frames dpr=$dpr '
+      'physical=${physical.width.round()}x${physical.height.round()} '
+      'avg_build_us=${buildUs ~/ frames} avg_raster_us=${rasterUs ~/ frames} '
+      'avg_total_us=${totalUs ~/ frames} '
+      'worst_build_us=$worstBuildUs worst_raster_us=$worstRasterUs',
+    );
+    frames = buildUs = rasterUs = totalUs = worstBuildUs = worstRasterUs = 0;
+  }
+
+  Timer.periodic(const Duration(seconds: 1), report);
+  SchedulerBinding.instance.addTimingsCallback((timings) {
+    for (final timing in timings) {
+      final build = timing.buildDuration.inMicroseconds;
+      final raster = timing.rasterDuration.inMicroseconds;
+      final total = timing.totalSpan.inMicroseconds;
+      frames++;
+      buildUs += build;
+      rasterUs += raster;
+      totalUs += total;
+      if (build > worstBuildUs) worstBuildUs = build;
+      if (raster > worstRasterUs) worstRasterUs = raster;
+    }
+  });
+}
+
 void main() {
+  if (_frameStats) {
+    _startFrameStats();
+  }
   runApp(const BigosUpdatesApp());
 }
 

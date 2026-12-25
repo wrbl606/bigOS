@@ -26,5 +26,9 @@ sandbox environment by `bigos-launch` so Impeller/Panfrost workarounds stay in
 the device contract, never in this app. The runner maps
 `BIGOS_FLUTTER_IMPELLER=0` to `fl_dart_project_set_enable_impeller(project,
 FALSE)` because Flutter release builds ignore `FLUTTER_ENGINE_SWITCH_*` env
-flags. The sandbox also mounts `/sys` read-only for `display.window` because
+flags. The runner also maps `BIGOS_FLUTTER_BUFFER_SCALE=2` to a Wayland
+`wl_output.scale` cap (rendering 720x1344 and letting ztMETRO upscale), and
+`BIGOS_FLUTTER_SEPARATE_UI_THREAD=1` runs the Dart UI isolate off GTK's main
+thread. The sandbox also mounts `/sys` read-only for `display.window` because
 Mesa's DRM loader needs sysfs to select Panfrost instead of llvmpipe.
+`--dart-define=BIGOS_FRAME_STATS=true` enables per-second frame timing logs.

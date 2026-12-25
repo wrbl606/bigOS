@@ -86,7 +86,8 @@
 
 ## Track B — Device generalization (starlte)
 - `devices/samsung-starlte/device.toml` encodes display modes
-  (`compositor-quad`/`shader`), graphics env (`PAN_MESA_DEBUG=noafbc`),
+  (`compositor-quad`/`shader`), graphics env (`PAN_MAX_AFBC_PACKING_RATIO=0`),
+  Flutter render scale and separate UI-thread settings in `graphics-quirks.env`,
   kernel patch queue (`patch-decon-flip.py` etc.), `suspend_mode=c2-idle`,
   `hotplug_requires_helper=true`, `has_persistent_rtc=false`, vendor daemons
   (`cbd`, `lhd` via `bigos-vendor-daemon@.service`), `driver-guards.toml`

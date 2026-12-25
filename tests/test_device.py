@@ -44,8 +44,11 @@ class DeviceContractTests(unittest.TestCase):
     def test_starlte_quirks_and_guards(self):
         dev = device.load_device(ROOT / "devices/samsung-starlte/device.toml")
         quirks = device.graphics_quirks(dev)
-        self.assertEqual(quirks["PAN_MESA_DEBUG"], "noafbc")
+        self.assertNotIn("PAN_MESA_DEBUG", quirks)
         self.assertEqual(quirks["PAN_MAX_AFBC_PACKING_RATIO"], "0")
+        self.assertEqual(quirks["BIGOS_FLUTTER_IMPELLER"], "0")
+        self.assertEqual(quirks["BIGOS_FLUTTER_BUFFER_SCALE"], "2")
+        self.assertEqual(quirks["BIGOS_FLUTTER_SEPARATE_UI_THREAD"], "1")
         patches = device.kernel_patch_queue(dev)
         self.assertIn("kernel/patch-decon-flip.py", patches)
         guards = device.load_driver_guards(dev)

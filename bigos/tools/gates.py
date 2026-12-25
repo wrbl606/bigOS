@@ -56,8 +56,15 @@ def gate_device() -> list[str]:
         (qemu["power"]["suspend_mode"] == "s2idle", "qemu suspend_mode"),
     ]
     errors.extend(f"contract: {label} wrong" for ok, label in expect if not ok)
-    if device.graphics_quirks(starlte).get("PAN_MESA_DEBUG") != "noafbc":
-        errors.append("starlte graphics-quirks.env missing PAN_MESA_DEBUG=noafbc")
+    quirks = device.graphics_quirks(starlte)
+    if quirks.get("PAN_MAX_AFBC_PACKING_RATIO") != "0":
+        errors.append("starlte graphics-quirks.env missing PAN_MAX_AFBC_PACKING_RATIO=0")
+    if quirks.get("PAN_MESA_DEBUG") == "noafbc":
+        errors.append("starlte graphics-quirks.env must not disable AFBC with PAN_MESA_DEBUG=noafbc")
+    if quirks.get("BIGOS_FLUTTER_BUFFER_SCALE") != "2":
+        errors.append("starlte graphics-quirks.env missing BIGOS_FLUTTER_BUFFER_SCALE=2")
+    if quirks.get("BIGOS_FLUTTER_SEPARATE_UI_THREAD") != "1":
+        errors.append("starlte graphics-quirks.env missing BIGOS_FLUTTER_SEPARATE_UI_THREAD=1")
     guards = device.load_driver_guards(starlte)
     marks = {g["mark"] for g in guards["guards"].values()}
     for required in ("/var/lib/ztoscorenetworking/modem-loading", "/var/lib/ztoscsf-sensorhub/loading", "/var/lib/ztoscirrusaudio/loading"):

@@ -563,7 +563,7 @@ d /run/bigos 0770 root $USERNAME -
 d /run/bigos/app 0770 root $USERNAME -
 d /run/bigos-updates 0755 root root -
 d /var/lib/bigos 0755 root root -
-d /var/lib/bigos/apps 0700 root root -
+d /var/lib/bigos/apps 0711 root root -
 d /var/lib/bigos/mediad 0700 $USERNAME $USERNAME -
 d /var/lib/bigos/updates 0755 root root -
 TMPFILES
@@ -605,7 +605,9 @@ if [ -n "${BIGOS_APP_PUBKEY:-}" ] && [ -f "$BIGOS_APP_PUBKEY" ]; then
 	install -Dm644 "$BIGOS_APP_PUBKEY" "$R/etc/bigos/trusted-keys/$(basename "$BIGOS_APP_PUBKEY")"
 fi
 if [ -n "${BIGOS_PREINSTALL_APPS:-}" ] && [ -d "$BIGOS_PREINSTALL_APPS" ]; then
-	install -d "$R/usr/lib/bigos/apps" "$R/var/lib/bigos/apps"
+	install -d "$R/usr/lib/bigos/apps"
+	# Per-app state dirs are 0700; the parent only needs traversal (0711).
+	install -d -m 0711 "$R/var/lib/bigos/apps"
 	for appdir in "$BIGOS_PREINSTALL_APPS"/*; do
 		[ -d "$appdir" ] || continue
 		[ -f "$appdir/manifest.json" ] && [ -f "$appdir/manifest.json.minisig" ] || continue

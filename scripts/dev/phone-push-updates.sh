@@ -74,7 +74,8 @@ install -Dm644 \"\$T\"/keys/update.pub /etc/bigos/update-keys/bigos.pub
 install -Dm644 \"\$T\"/keys/app.pub /etc/bigos/trusted-keys/bigos.pub
 install -Dm644 \"\$T\"/device /etc/bigos/device
 install -Dm644 \"\$T\"/version /etc/bigos/version
-install -d -m755 /run/bigos-updates /var/lib/bigos/updates /var/lib/bigos/apps
+install -d -m755 /run/bigos-updates /var/lib/bigos/updates
+install -d -m711 /var/lib/bigos/apps
 systemctl daemon-reload
 systemctl enable --now bigos-updated.service >/dev/null
 systemctl restart bigos-updated.service

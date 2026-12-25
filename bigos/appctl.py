@@ -106,6 +106,11 @@ def install_bundle(bundle_src: str | Path, manifest_path: str | Path | None,
         dropin.write_text("\n".join(lines) + "\n")
         os.chmod(dropin, 0o644)
     state = accounts.state_dir(man.app_id, root)
+    state.parent.mkdir(parents=True, exist_ok=True)
+    if os.geteuid() == 0:
+        # App UIDs must reach their own 0700 state dir; 0711 on the parent
+        # allows traversal without listing other apps' directories.
+        os.chmod(state.parent, 0o711)
     state.mkdir(parents=True, exist_ok=True)
     if os.geteuid() == 0:
         os.chown(state, uid, uid)

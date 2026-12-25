@@ -59,8 +59,10 @@ overlay_node = "/sys/class/backlight/s9p-panel"
 nits_path = "/var/lib/ztos/panel-bl-nits.txt"
 
 [graphics]
-# Panfrost/Mali-G72: AFBC conversion faults leave black headers. Keep GLES,
-# disable AFBC through the device env file, never hardcode in bigos-core.
+# Panfrost/Mali-G72: AFBC repacking corrupts glyph/icon blocks. Keep AFBC on
+# with PAN_MAX_AFBC_PACKING_RATIO=0; full noafbc costs roughly 12x on desktop
+# rendering. Flutter also renders at 2x and on a separate UI thread for 60 fps.
+# All of this stays in the device env file, never hardcoded in bigos-core.
 quirks_env = "graphics-quirks.env"
 impeller = false
 

@@ -269,10 +269,22 @@ class ProvisioningSourceTests(unittest.TestCase):
         self.assertIn("UPDATES_HOST_DIR", sandbox)
         self.assertIn("--unshare-user", sandbox)
         self.assertIn("graphics-quirks.env", sandbox)
+        build_src = (ROOT / "installer/ztos_installer/build.py").read_text()
+        self.assertIn("d /var/lib/bigos/apps 0711 root root -", build_src)
+        self.assertIn("install -d -m 0711 \"$R/var/lib/bigos/apps\"", build_src)
+        self.assertIn("os.chmod(state.parent, 0o711)", (ROOT / "bigos/appctl.py").read_text())
         quirks = (ROOT / "devices/samsung-starlte/graphics-quirks.env").read_text()
         self.assertIn("BIGOS_FLUTTER_IMPELLER=0", quirks)
+        self.assertIn("BIGOS_FLUTTER_BUFFER_SCALE=2", quirks)
+        self.assertIn("BIGOS_FLUTTER_SEPARATE_UI_THREAD=1", quirks)
+        self.assertNotIn("PAN_MESA_DEBUG=noafbc", quirks)
         runner = (ROOT / "apps/updater/linux/runner/my_application.cc").read_text()
         self.assertIn("fl_dart_project_set_enable_impeller(project, FALSE)", runner)
+        self.assertIn("FL_UI_THREAD_POLICY_RUN_ON_SEPARATE_THREAD", runner)
+        self.assertTrue((ROOT / "apps/updater/linux/runner/wl_scale_cap.cc").is_file())
+        runner_cmake = (ROOT / "apps/updater/linux/runner/CMakeLists.txt").read_text()
+        self.assertIn("ENABLE_EXPORTS TRUE", runner_cmake)
+        self.assertIn("wl_scale_cap.cc", runner_cmake)
 
     def test_overlay_scripts_are_executable(self):
         for base in ("rootfs/overlay", "os/overlay", "devices/samsung-starlte/overlay"):
