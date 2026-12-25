@@ -50,6 +50,18 @@ class FirstbootTests(unittest.TestCase):
                 firstboot.provision("7391", root=root, runner=runner)
             self.assertTrue(firstboot.needs_provisioning(root))
 
+    def test_prompt_consumes_seed_as_kind_and_value(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "etc/bigos").mkdir(parents=True)
+            (root / "etc/bigos/profile").write_text("dev\n")
+            seed = root / "etc/bigos/firstboot.seed"
+            seed.write_text("pin:7391\n")
+            seed.chmod(0o600)
+            with mock.patch.object(firstboot, "provision") as prov:
+                firstboot.prompt_and_provision(root)
+            prov.assert_called_once_with("7391", "pin", root=root, consume_seed=True)
+
     def test_prompt_uses_touch_pinpad_when_present(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

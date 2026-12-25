@@ -179,7 +179,8 @@ def _touch_pinpad() -> str | None:
 def prompt_and_provision(root: str | Path = "/", tty: str | None = None) -> None:
     seed = read_seed(root)
     if seed is not None:
-        provision(seed[0], seed[1], root=root, consume_seed=True)
+        # read_seed returns (kind, value); provision takes (passcode, kind)
+        provision(seed[1], seed[0], root=root, consume_seed=True)
         return
     if tty is None:
         pin = _touch_pinpad()
