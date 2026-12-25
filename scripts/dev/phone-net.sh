@@ -21,7 +21,8 @@ if command -v nmcli >/dev/null 2>&1 && systemctl is-active --quiet NetworkManage
 [keyfile]
 unmanaged-devices=*,except:type:wifi,except:type:gsm,except:type:cdma,except:interface-name:enx025a42000002
 EOF
-	sudo nmcli connection reload
+	sudo nmcli general reload
+	sleep 1
 	if ! sudo nmcli -g connection.id connection show bigos-phone >/dev/null 2>&1; then
 		sudo nmcli connection add type ethernet con-name bigos-phone ifname enx025a42000002 \
 			ipv4.method manual ipv4.addresses 172.16.42.2/24 ipv6.method link-local \
