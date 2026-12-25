@@ -62,6 +62,19 @@ put /etc/systemd/system/bigos-hwguard.service \
 if [ -x "$ROOT/build/ztos-pinpad" ]; then
 	put /usr/local/bin/ztos-pinpad "$ROOT/build/ztos-pinpad" 0100755 0 0
 fi
+# chown in the image build clears setuid bits; restore the helpers.
+for f in /usr/bin/sudo /usr/bin/su /usr/lib/polkit-1/polkit-agent-helper-1 /usr/lib/dbus-1.0/dbus-daemon-launch-helper; do
+	exists "$f" && echo "sif $f mode 0104755" >> "$CMDS"
+done
+if ! is_dir /var/lib/bigos/mediad; then
+	printf 'mkdir /var/lib/bigos/mediad\nsif /var/lib/bigos/mediad mode 040700\nsif /var/lib/bigos/mediad uid 1000\nsif /var/lib/bigos/mediad gid 1000\n' >> "$CMDS"
+fi
+# Preserve the existing tmpfiles lines and add the mediad state directory.
+debugfs -R 'dump /etc/tmpfiles.d/bigos.conf' "$OUT" "$TMP/tmpfiles" >/dev/null 2>&1 ||
+	printf 'd /run/bigos 0770 root bigos -\nd /run/bigos/app 0770 root bigos -\nd /var/lib/bigos 0755 root root -\nd /var/lib/bigos/apps 0700 root root -\n' > "$TMP/tmpfiles"
+grep -q '/var/lib/bigos/mediad' "$TMP/tmpfiles" ||
+	printf 'd /var/lib/bigos/mediad 0700 bigos bigos -\n' >> "$TMP/tmpfiles"
+put /etc/tmpfiles.d/bigos.conf "$TMP/tmpfiles" 0100644 0 0
 
 # Development profile and admin access.
 put /etc/bigos/profile "$TMP/profile" 0100644 0 0

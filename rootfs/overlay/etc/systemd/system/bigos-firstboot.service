@@ -8,6 +8,9 @@ ConditionPathExists=!/var/lib/bigos/provisioned
 
 [Service]
 Type=oneshot
+# Type=simple zrn-passcoded is considered started before it binds its socket;
+# wait briefly so a seed-driven first boot does not race the daemon.
+ExecStartPre=/bin/sh -c 'i=0; while [ ! -S /run/zrn-passcoded.sock ] && [ $i -lt 100 ]; do i=$((i+1)); sleep 0.1; done; [ -S /run/zrn-passcoded.sock ]'
 ExecStart=/usr/local/sbin/bigos-firstboot
 # The wizard forces a passcode before the normal shell is launched. It picks
 # /dev/ttyGS0 (USB serial, for a phone with no keyboard) when the gadget is up,

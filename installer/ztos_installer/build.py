@@ -234,6 +234,13 @@ fix_root_owned() {
 	find "$R" -xdev \( -path "$R/home" -o -path "$R/var" -o -path "$R/run" -o -path "$R/tmp" \
 		-o -path "$R/proc" -o -path "$R/sys" -o -path "$R/dev" \) -prune \
 		-o -exec chown -h 0:0 {} + 2>/dev/null || true
+	# chown clears setuid bits on Linux. Restore the system helpers that must
+	# stay setuid (sudo/su for admin, polkit/dbus launch helpers).
+	for f in "$R/usr/bin/sudo" "$R/usr/bin/su" \
+		"$R/usr/lib/polkit-1/polkit-agent-helper-1" \
+		"$R/usr/lib/dbus-1.0/dbus-daemon-launch-helper"; do
+		[ -f "$f" ] && chmod 4755 "$f" 2>/dev/null || true
+	done
 }
 check_root_owned() {
 	fix_root_owned
@@ -499,6 +506,7 @@ d /run/bigos 0770 root $USERNAME -
 d /run/bigos/app 0770 root $USERNAME -
 d /var/lib/bigos 0755 root root -
 d /var/lib/bigos/apps 0700 root root -
+d /var/lib/bigos/mediad 0700 $USERNAME $USERNAME -
 TMPFILES
 for u in systemd-networkd getty@tty1; do
 	ch systemctl disable "$u" > /dev/null 2>&1 || true
