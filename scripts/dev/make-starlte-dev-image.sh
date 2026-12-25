@@ -68,6 +68,10 @@ fi
 # deadlines missed and could strand CPUs in tick_check_broadcast_expired.
 put /usr/lib/modules/7.1.0-zboot/extra/zrn-cpuidle.ko \
 	"$ROOT/prebuilts/modules/zrn-cpuidle.ko" 0100644 0 0
+# Current sensor-hub transport: keeps the hub enable pin high, parks the SPI
+# and handshake lines and resets a hub left running by a warm reboot.
+put /usr/lib/modules/7.1.0-zboot/extra/zrn-bbd.ko \
+	"$ROOT/prebuilts/modules/zrn-bbd.ko" 0100644 0 0
 # chown in the image build clears setuid bits; restore the helpers.
 for f in /usr/bin/sudo /usr/bin/su /usr/lib/polkit-1/polkit-agent-helper-1 /usr/lib/dbus-1.0/dbus-daemon-launch-helper; do
 	exists "$f" && echo "sif $f mode 0104755" >> "$CMDS"

@@ -195,6 +195,9 @@ class ProvisioningSourceTests(unittest.TestCase):
         self.assertIn('ConditionUser=bigos', dev)
         ko = (ROOT / "prebuilts/modules/zrn-cpuidle.ko").read_bytes()
         self.assertIn(b"mct_late_events", ko)
+        bbd = (ROOT / "prebuilts/modules/zrn-bbd.ko").read_bytes()
+        self.assertIn(b"standby_ms", bbd)
+        self.assertIn(b"hub standby", bbd)
 
     def test_overlay_scripts_are_executable(self):
         for base in ("rootfs/overlay", "os/overlay", "devices/samsung-starlte/overlay"):

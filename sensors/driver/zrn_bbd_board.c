@@ -398,21 +398,15 @@ static int hub_cycle(unsigned int hold_ms)
 
 static int hub_power_sequence(unsigned int hold_ms)
 {
-	unsigned int hold = hold_ms;
-	bool stale = mcu_resp_high();
-	int i, ret;
+	int ret = hub_cycle(hold_ms);
 
-	for (i = 0; i < 3; i++) {
-		ret = hub_cycle(hold);
-		pr_info("zrn-bbd: hub standby %u ms%s: MCU_RESP %d (was %d), SHUB_INT %d\n", hold,
-			supply_cut ? " with supply cut" : "", mcu_resp_high(), stale,
-			gpiod_get_value(zrn_gpios[ZRN_GPIO_SHUB_INT]));
-		if (ret || !mcu_resp_high())
-			return ret;
-		hold = max(hold * 3, standby_ms);
-	}
-	pr_warn("zrn-bbd: MCU_RESP still high with MCU_REQ low; the chip did not reset\n");
-	return 0;
+	/* MCU_RESP is not a reset verdict: it can stay high while the chip is
+	 * powered down or in ROM (observed after a successful warm reboot). Keep
+	 * one clean power cycle and let lhd decide whether the hub answers. */
+	pr_info("zrn-bbd: hub standby %u ms%s: MCU_RESP %d, SHUB_INT %d\n", hold_ms,
+		supply_cut ? " with supply cut" : "", mcu_resp_high(),
+		gpiod_get_value(zrn_gpios[ZRN_GPIO_SHUB_INT]));
+	return ret;
 }
 
 static ssize_t reset_store(struct device *dev, struct device_attribute *attr,
