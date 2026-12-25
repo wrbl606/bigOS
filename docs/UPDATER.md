@@ -79,13 +79,27 @@ in `/etc/bigos/update-keys/` and are separate from app signer keys in
 
 ## Hosting and CI
 
-No application server is required for the first version. Host immutable
-versioned artifacts and manifests on static HTTPS storage/CDN (or GitHub
-Releases for a prototype). CI builds/tests, signs manifests, uploads artifacts,
-keeps previous releases for rollback, and then atomically updates the signed
-channel pointer. A scheduled CI job can rebuild from pinned updates and promote
-after tests; the app (and a future check timer) refreshes status periodically. A dynamic service is only
-needed later for staged rollouts/telemetry/per-device targeting.
+No application server is required for the first version. Immutable versioned
+artifacts and manifests live on static HTTPS storage/CDN or GitHub Releases.
+`.github/workflows/signed-release.yml` builds the starlte prod image and boot
+artifact, packages the kernel modules as an Arch package, signs every artifact
+and the update manifest with minisign, verifies all signatures, and publishes a
+GitHub release. Run it with `workflow_dispatch` supplying the trusted signing
+key via the `MINISIGN_SECRET_KEY` repository secret (preferred) or the
+`signing_key` input (raw or base64); an optional `trusted_public_key` input is
+compared with the key and used for verification. The workflow also supports
+`v*` tag pushes with the secret. A scheduled CI job can rebuild from pinned
+updates and promote after tests; the app (and a future check timer) refreshes
+status periodically. A dynamic service is only needed later for staged
+rollouts/telemetry/per-device targeting.
+
+Driver `.ko` updates are supported through the signed `package` artifact kind:
+the release workflow packages `/usr/lib/modules/7.1.0-zboot/extra/*.ko` as
+`bigos-kernel-modules-<...>.pkg.tar.zst` and the updater applies it with
+`pacman -U` (the 60-depmod hook refreshes module dependencies). A loose `.ko`
+artifact kind is not accepted directly; modules should stay versioned with the
+matching kernel/boot image and require a restart when the kernel or boot image
+changes.
 
 ## Development and verification
 
