@@ -11,7 +11,11 @@ USER=${BIGOS_DEV_USER:-admin}
 if [ "${1:-}" = "--root" ]; then
 	shift
 	if [ "$#" -gt 0 ]; then
-		set -- "sudo -n $*"
+		# One root shell for the whole command: `sudo -n cmd; other` would
+		# leave everything after the separator running as admin.
+		cmd=$*
+		quoted=${cmd//\'/\'\\\'\'}
+		set -- "sudo -n sh -c '$quoted'"
 	else
 		set -- "sudo -n -i"
 	fi
