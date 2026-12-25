@@ -27,10 +27,6 @@ on:
         description: "Expected minisign PUBLIC key (optional; derived from signing key when empty)"
         required: false
         default: ""
-  push:
-    tags:
-      - "v*"
-
 permissions:
   contents: write
 

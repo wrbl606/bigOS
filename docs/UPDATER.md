@@ -87,8 +87,7 @@ and the update manifest with minisign, verifies all signatures, and publishes a
 GitHub release. Run it with `workflow_dispatch` supplying the trusted signing
 key via the `MINISIGN_SECRET_KEY` repository secret (preferred) or the
 `signing_key` input (raw or base64); an optional `trusted_public_key` input is
-compared with the key and used for verification. The workflow also supports
-`v*` tag pushes with the secret. A scheduled CI job can rebuild from pinned
+compared with the key and used for verification. A scheduled CI job can rebuild from pinned
 updates and promote after tests; the app (and a future check timer) refreshes
 status periodically. A dynamic service is only needed later for staged
 rollouts/telemetry/per-device targeting.
