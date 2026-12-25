@@ -50,6 +50,20 @@ class FirstbootTests(unittest.TestCase):
                 firstboot.provision("7391", root=root, runner=runner)
             self.assertTrue(firstboot.needs_provisioning(root))
 
+    def test_prompt_uses_touch_pinpad_when_present(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seen = []
+            with mock.patch.object(firstboot, "_touch_pinpad", return_value="7391"), \
+                 mock.patch.object(firstboot, "provision",
+                                   side_effect=lambda p, kind="pin", root="/", **k: seen.append((p, kind, root))):
+                firstboot.prompt_and_provision(root)
+            self.assertEqual(seen, [("7391", "pin", root)])
+
+    def test_touch_pinpad_falls_back_without_hardware(self):
+        with mock.patch.object(firstboot.os.path, "exists", return_value=False):
+            self.assertIsNone(firstboot._touch_pinpad())
+
     def test_prompt_reads_from_selected_console(self):
         import pty
         master, slave = pty.openpty()

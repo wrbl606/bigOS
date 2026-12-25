@@ -19,9 +19,10 @@ $(info removed programs built for another machine, to build them here: $(FOREIGN
 endif
 
 all: auth/ztos-polkit-agent sounds/ztos-sounds ztmetro apps/ztapps settings/ztsettings devices/ztdevices perfd/zrnperfd touchkeyd/ztos-touchkeyd sensord/ztoscsf-sensord modemd/ztoscorenetworkingd \
-	coru/ztoscoru notifyd/ztnotifyd files/ztfiles splash/ztos-splash \
+	coru/ztoscoru notifyd/ztnotifyd files/ztfiles splash/ztos-splash pinpad/ztos-pinpad \
 	power/ztpower camera/ztcamera sound/ztsound osial/ztosial \
-	passcoded/zrn-passcoded passcoded/zrn-passcode keyring/zrn-keyring zroovmusic/ztzroovmusic
+	passcoded/zrn-passcoded passcoded/zrn-passcode keyring/zrn-keyring zroovmusic/ztzroovmusic \
+	pinpad/ztos-pinpad
 
 sounds/ztos-sounds: sounds/ztos-sounds.c
 	$(CC) $(CFLAGS) $(WARN) $(shell pkg-config --cflags libpulse) -o $@ $< $(shell pkg-config --libs libpulse) -lm
@@ -161,6 +162,9 @@ coru/ztoscoru: coru/ztoscoru.c
 
 # the boot splash on the framebuffer: the logo and what systemd is starting
 # (ztos-splash.service, docs/bootsplash/README.md)
+pinpad/ztos-pinpad: pinpad/ztos-pinpad.c
+	$(CC) $(CFLAGS) $(WARN) -o $@ pinpad/ztos-pinpad.c
+
 splash/ztos-splash: splash/ztos-splash.c
 	$(CC) $(CFLAGS) $(WARN) $(shell pkg-config --cflags cairo pangocairo libsystemd) -o $@ splash/ztos-splash.c \
 		$(shell pkg-config --libs cairo pangocairo libsystemd) -lm
@@ -198,6 +202,7 @@ install: check-arch
 	install -Dm755 ztmetro /usr/local/bin/ztmetro
 	install -Dm755 ztmetro-session /usr/local/bin/ztmetro-session
 	install -Dm755 splash/ztos-splash /usr/local/bin/ztos-splash
+	install -Dm755 pinpad/ztos-pinpad /usr/local/bin/ztos-pinpad
 	install -Dm755 apps/ztapps /usr/local/bin/ztapps
 	install -Dm755 settings/ztsettings /usr/local/bin/ztsettings
 	install -Dm755 devices/ztdevices /usr/local/bin/ztdevices
@@ -261,7 +266,7 @@ install-desktop: $(DESKTOP)
 	fc-cache -f >/dev/null 2>&1 || true
 
 clean:
-	rm -f sound/ztsound osial/ztosial auth/ztos-polkit-agent sounds/ztos-sounds ztmetro apps/ztapps xdg-shell-protocol.h settings/ztsettings devices/ztdevices power/ztpower perfd/zrnperfd passcoded/zrn-passcoded passcoded/zrn-passcode touchkeyd/ztos-touchkeyd sensord/ztoscsf-sensord modemd/ztoscorenetworkingd coru/ztoscoru notifyd/ztnotifyd splash/ztos-splash \
+	rm -f sound/ztsound osial/ztosial auth/ztos-polkit-agent sounds/ztos-sounds ztmetro apps/ztapps xdg-shell-protocol.h settings/ztsettings devices/ztdevices power/ztpower perfd/zrnperfd passcoded/zrn-passcoded passcoded/zrn-passcode touchkeyd/ztos-touchkeyd sensord/ztoscsf-sensord modemd/ztoscorenetworkingd coru/ztoscoru notifyd/ztnotifyd splash/ztos-splash pinpad/ztos-pinpad \
 		files/ztfiles camera/ztcamera zroovmusic/ztzroovmusic core/viewporter-protocol.c core/viewporter-client-protocol.h \
 		core/xdg-shell-client-protocol.h core/xdg-shell-protocol.c
 

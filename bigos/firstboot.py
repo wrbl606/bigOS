@@ -158,11 +158,34 @@ def _read_secret(fd: int, prompt: str) -> str:
         termios.tcsetattr(fd, termios.TCSADRAIN, old)
 
 
+PINPAD = "/usr/local/bin/ztos-pinpad"
+
+
+def _touch_pinpad() -> str | None:
+    """Run the framebuffer/touchscreen PIN keypad. Returns None when the
+    device has no framebuffer or touchscreen, so the caller can fall back."""
+    if not os.path.exists("/dev/fb0") or not os.path.exists(PINPAD):
+        return None
+    res = subprocess.run([PINPAD], capture_output=True, text=True, check=False)
+    if res.returncode == 2:
+        return None
+    if res.returncode != 0:
+        raise ProvisionError("touch PIN pad failed")
+    value = res.stdout.strip()
+    validate_passcode(value, "pin")
+    return value
+
+
 def prompt_and_provision(root: str | Path = "/", tty: str | None = None) -> None:
     seed = read_seed(root)
     if seed is not None:
         provision(seed[0], seed[1], root=root, consume_seed=True)
         return
+    if tty is None:
+        pin = _touch_pinpad()
+        if pin is not None:
+            provision(pin, "pin", root=root)
+            return
     path, fd = _open_console(tty)
     if fd is not None:
         try:
