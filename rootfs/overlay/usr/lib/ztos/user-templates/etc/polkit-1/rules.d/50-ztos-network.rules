@@ -1,0 +1,24 @@
+// NetworkManager control for the active local shell user only.
+// bigOS has no default Unix passwords and the shell user is deliberately not
+// in wheel/sudo, so the stock NetworkManager policy would otherwise ask for an
+// administrator password just to join a Wi-Fi network. These are the exact
+// NetworkManager actions Settings and nmcli need while the shell user is in a
+// local, active session. Sandboxed app UIDs, inactive sessions and other
+// users are not covered; no wheel/sudo bypass is added.
+polkit.addRule(function(action, subject) {
+    if (subject.user !== "@USER@" || !subject.local || !subject.active) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var allowed = [
+        "org.freedesktop.NetworkManager.enable-disable-network",
+        "org.freedesktop.NetworkManager.enable-disable-wifi",
+        "org.freedesktop.NetworkManager.network-control",
+        "org.freedesktop.NetworkManager.wifi.scan",
+        "org.freedesktop.NetworkManager.settings.modify.own",
+        "org.freedesktop.NetworkManager.settings.modify.system"
+    ];
+    if (allowed.indexOf(action.id) >= 0) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

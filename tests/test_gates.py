@@ -167,6 +167,25 @@ class ProvisioningSourceTests(unittest.TestCase):
             self.assertNotIn("sudo", line)
             self.assertNotIn("docker", line)
 
+    def test_shell_user_can_manage_wifi_without_admin_password(self):
+        rule = (ROOT / "rootfs/overlay/usr/lib/ztos/user-templates/etc/polkit-1/rules.d/"
+                "50-ztos-network.rules").read_text()
+        self.assertIn('subject.user !== "@USER@"', rule)
+        self.assertIn("subject.local", rule)
+        self.assertIn("subject.active", rule)
+        for action in (
+            "org.freedesktop.NetworkManager.enable-disable-network",
+            "org.freedesktop.NetworkManager.enable-disable-wifi",
+            "org.freedesktop.NetworkManager.network-control",
+            "org.freedesktop.NetworkManager.wifi.scan",
+            "org.freedesktop.NetworkManager.settings.modify.own",
+            "org.freedesktop.NetworkManager.settings.modify.system",
+        ):
+            self.assertIn(action, rule)
+        self.assertNotIn('isInGroup("wheel")', rule)
+        self.assertNotIn("%wheel", rule)
+        self.assertNotIn("NOPASSWD", rule)
+
     def test_hwguard_does_not_create_modules_load_cycle(self):
         unit = (ROOT / "rootfs/overlay/etc/systemd/system/bigos-hwguard.service").read_text()
         self.assertNotIn("Before=systemd-modules-load.service", unit)
