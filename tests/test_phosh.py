@@ -39,7 +39,7 @@ class PhoshParallelSessionTests(unittest.TestCase):
         subprocess.run(["sh", "-n", str(wrapper)], check=True)
         ini = (ROOT / "devices/samsung-starlte/overlay/etc/phosh/phoc.ini").read_text()
         self.assertIn("[output:DSI-1]", ini)
-        self.assertIn("scale = 2.5", ini)
+        self.assertIn("scale = 4", ini)
         self.assertIn("xwayland=false", ini)
         desktop = (ROOT / "rootfs/overlay/usr/share/wayland-sessions/phosh.desktop").read_text()
         self.assertIn("Exec=/usr/local/bin/bigos-phosh-session", desktop)

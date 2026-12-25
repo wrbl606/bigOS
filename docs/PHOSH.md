@@ -51,9 +51,21 @@ The wrapper is `/usr/local/bin/bigos-phosh-session`. It:
   `gnome-session --session=phosh`).
 
 Phoc output configuration lives in `/etc/phosh/phoc.ini` from the starlte
-device overlay (DSI-1, scale 2.5, XWayland off for the first bring-up). Phosh packages are installed only for
-`--profile=dev` builds via `os/packages/phosh`; prod image builds do not carry
-them.
+device overlay (DSI-1, scale 4 = 360x740 logical, XWayland off for the first
+bring-up). Phosh packages are installed only for `--profile=dev` builds via
+`os/packages/phosh`; prod image builds do not carry them.
+
+On an already-built dev phone (not rebuilt from the new package list), install
+the same packages from the official Arch Linux ARM `extra` repository first:
+
+```sh
+sudo pacman -Sy --needed phosh phoc phosh-mobile-settings phosh-tour \
+    stevia xdg-desktop-portal-phosh gnome-session gnome-settings-daemon \
+    gnome-shell upower iio-sensor-proxy
+```
+
+Then install the session wrapper/config (or patch the image with
+`scripts/dev/make-starlte-dev-image.sh`) before calling `zboot-session phosh`.
 
 ## Phases and status
 
