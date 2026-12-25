@@ -153,6 +153,14 @@ def check_image(root: Path) -> list[str]:
     # here check the reactive config exists.
     if not (root / "etc/pipewire/pipewire-pulse.conf.d/10-bigos-no-modules.conf").exists():
         errors.append("missing pipewire no-modules drop-in in image")
+    # bigOS images use only official core/extra packages; never AUR/alarm.
+    pacman_conf = root / "etc/pacman.conf"
+    if pacman_conf.exists():
+        for repo in ("aur", "alarm"):
+            if re.search(rf"(?m)^\s*\[{repo}\]\s*$", pacman_conf.read_text()):
+                errors.append(f"pacman.conf enables forbidden repository [{repo}]")
+    if (root / "usr/src/ztmetro").exists():
+        errors.append("image keeps ztmetro build source tree /usr/src/ztmetro")
     return errors
 
 

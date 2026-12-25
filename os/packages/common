@@ -84,10 +84,6 @@ libsodium openssl sqlite zlib curl systemd-libs
 # media worker (Level 1): headless playback in its own UID/sandbox
 python
 mpv
-yt-dlp
-cava
 
 # CLI utilities
 gnome-terminal
-nodejs
-npm
