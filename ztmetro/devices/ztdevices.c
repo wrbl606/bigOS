@@ -644,7 +644,7 @@ static const struct device {
 	{ "Flashlight", { "/sys/class/leds/white:torch" }, "no flash driver" },
 	{ "Camera", { "/dev/video0" }, "not supported yet" },
 	{ "Fingerprint", { NULL }, "not supported: held by the secure world" },
-	{ "Processor idle states", { "/sys/devices/system/cpu/cpu0/cpuidle" }, "cores only wait for interrupts", "zrn-cpuidle.service" },
+	{ "Processor idle states", { "/sys/module/zrn_cpuidle", "/sys/devices/system/cpu/cpu2/cpuidle" }, "cores only wait for interrupts", "zrn-cpuidle.service" },
 };
 
 static bool device_present(const struct device *d) {

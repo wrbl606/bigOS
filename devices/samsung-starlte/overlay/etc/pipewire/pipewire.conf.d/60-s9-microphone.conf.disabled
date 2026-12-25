@@ -1,3 +1,5 @@
+# Disabled: snd-zrn-abox capture is not implemented yet (prebuilt module ignores capture=1).
+# Enabling this tries to open missing hw:ZrnAbox,2 and prevents PipeWire from starting.
 # The Galaxy S9's microphones (snd-zrn-abox capture=1: hw:ZrnAbox,2, DMIC1
 # left, DMIC3 right, through the CS47L93 codec and ABOX WDMA1). The card's
 # default profile only opens the speakers (device 0), so the microphone is

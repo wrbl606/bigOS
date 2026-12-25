@@ -1,3 +1,5 @@
+# Disabled: snd-zrn-abox capture is not implemented yet (prebuilt module ignores capture=1).
+# Enabling this tries to open missing hw:ZrnAbox,2 and prevents PipeWire from starting.
 # Keep the established source name so PulseAudio/Waydroid saved defaults survive.
 # A single capture filter avoids the WebRTC monitor's second clock dependency.
 # +18 dB software gain follows the codec's +24 dB; the limiter caps peaks at -1 dBFS.

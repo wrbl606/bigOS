@@ -495,10 +495,17 @@ for u in greetd NetworkManager systemd-resolved systemd-pstore ztos-pstore-keep 
 		ztos-iald zrnperfd zrn-passcoded bigos-firstboot bigos-hwguard; do
 	ch systemctl enable "$u" > /dev/null 2>&1 || true
 done
-# bigos-mediad is a user unit for the shell session; enable it globally.
+# bigos-mediad is a user unit for the shell session; enable it globally, but
+# only for the shell user (not the admin account's user manager, which cannot
+# access /run/bigos).
 ch systemctl --global enable bigos-mediad.service > /dev/null 2>&1 || true
-mkdir -p "$R/etc/systemd/user/default.target.wants"
+mkdir -p "$R/etc/systemd/user/default.target.wants" \
+	"$R/etc/systemd/user/bigos-mediad.service.d"
 ln -sf ../bigos-mediad.service "$R/etc/systemd/user/default.target.wants/bigos-mediad.service"
+install -Dm644 /dev/stdin "$R/etc/systemd/user/bigos-mediad.service.d/10-user.conf" <<UNIT
+[Unit]
+ConditionUser=$USERNAME
+UNIT
 # /run/bigos is the host-only broker/worker socket directory (group-writable by
 # the shell user; app UIDs are not members).
 install -Dm644 /dev/stdin "$R/etc/tmpfiles.d/bigos.conf" <<TMPFILES

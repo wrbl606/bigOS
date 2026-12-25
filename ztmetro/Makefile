@@ -21,8 +21,7 @@ endif
 all: auth/ztos-polkit-agent sounds/ztos-sounds ztmetro apps/ztapps settings/ztsettings devices/ztdevices perfd/zrnperfd touchkeyd/ztos-touchkeyd sensord/ztoscsf-sensord modemd/ztoscorenetworkingd \
 	coru/ztoscoru notifyd/ztnotifyd files/ztfiles splash/ztos-splash pinpad/ztos-pinpad \
 	power/ztpower camera/ztcamera sound/ztsound osial/ztosial \
-	passcoded/zrn-passcoded passcoded/zrn-passcode keyring/zrn-keyring zroovmusic/ztzroovmusic \
-	pinpad/ztos-pinpad
+	passcoded/zrn-passcoded passcoded/zrn-passcode keyring/zrn-keyring zroovmusic/ztzroovmusic
 
 sounds/ztos-sounds: sounds/ztos-sounds.c
 	$(CC) $(CFLAGS) $(WARN) $(shell pkg-config --cflags libpulse) -o $@ $< $(shell pkg-config --libs libpulse) -lm

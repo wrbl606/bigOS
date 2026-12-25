@@ -8,3 +8,8 @@ bluez-utils
 # Charger type from the MUIC over I2C (zrn-charge): without i2cget it exits and the
 # input stays at the driver default, so a wall charger charged at USB speed.
 i2c-tools
+
+# LSP limiter plugin for the PipeWire speaker crossover / microphone AGC
+# filter-chains (60-ztos-speaker-crossover.conf, 61-s9-microphone-agc.conf).
+# Without it PipeWire refuses to start its mandatory filter-chain module.
+lsp-plugins-ladspa
