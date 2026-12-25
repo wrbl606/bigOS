@@ -53,6 +53,8 @@ rmfile() { { exists "$1" && echo "rm $1" >> "$CMDS"; } || true; }
 
 # Latest fixes developed after root.img was built.
 put /usr/local/lib/bigos/firstboot.py "$ROOT/bigos/firstboot.py" 0100644 0 0
+put /usr/local/bin/ztos-soundd "$ROOT/rootfs/overlay/usr/local/bin/ztos-soundd" 0100755 0 0
+exists /usr/local/bin/zboot-osk && echo "sif /usr/local/bin/zboot-osk mode 0100755" >> "$CMDS"
 put /etc/systemd/system/bigos-firstboot.service \
 	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-firstboot.service" 0100644 0 0
 put /etc/systemd/system/ztos-splash.service \
@@ -62,6 +64,10 @@ put /etc/systemd/system/bigos-hwguard.service \
 if [ -x "$ROOT/build/ztos-pinpad" ]; then
 	put /usr/local/bin/ztos-pinpad "$ROOT/build/ztos-pinpad" 0100755 0 0
 fi
+# Deploy the current per-core idle module: the old prebuilt left MCT broadcast
+# deadlines missed and could strand CPUs in tick_check_broadcast_expired.
+put /usr/lib/modules/7.1.0-zboot/extra/zrn-cpuidle.ko \
+	"$ROOT/prebuilts/modules/zrn-cpuidle.ko" 0100644 0 0
 # chown in the image build clears setuid bits; restore the helpers.
 for f in /usr/bin/sudo /usr/bin/su /usr/lib/polkit-1/polkit-agent-helper-1 /usr/lib/dbus-1.0/dbus-daemon-launch-helper; do
 	exists "$f" && echo "sif $f mode 0104755" >> "$CMDS"
@@ -87,6 +93,19 @@ if ! is_dir /home/admin/.ssh; then
 fi
 put /home/admin/.ssh/authorized_keys "$PUB" 0100600 1001 1001
 rmfile /var/lib/bigos/provisioned
+
+# Enable the shell user's media broker and sound-effects chain, scoped to the
+# shell user so admin's user manager does not start a duplicate.
+for unit in bigos-mediad ztos-soundd; do
+	printf '[Unit]\nConditionUser=bigos\n' > "$TMP/$unit.conf"
+	if ! is_dir "/etc/systemd/user/$unit.service.d"; then
+		printf 'mkdir /etc/systemd/user/%s.service.d\n' "$unit" >> "$CMDS"
+	fi
+	put "/etc/systemd/user/$unit.service.d/10-user.conf" "$TMP/$unit.conf" 0100644 0 0
+	rmfile "/etc/systemd/user/default.target.wants/$unit.service"
+	printf 'symlink /etc/systemd/user/default.target.wants/%s.service /etc/systemd/user/%s.service\nsif /etc/systemd/user/default.target.wants/%s.service uid 0\nsif /etc/systemd/user/default.target.wants/%s.service gid 0\n' \
+		"$unit" "$unit" "$unit" "$unit" >> "$CMDS"
+done
 
 # Prod masks sshd by symlinking it to /dev/null; dev unmasks and enables it.
 rmfile /etc/systemd/system/sshd.service

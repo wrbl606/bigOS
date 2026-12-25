@@ -186,6 +186,24 @@ class ProvisioningSourceTests(unittest.TestCase):
         self.assertNotIn("%wheel", rule)
         self.assertNotIn("NOPASSWD", rule)
 
+    def test_sound_engine_enabled_for_shell_user_and_idle_module_fixed(self):
+        src = (ROOT / "installer/ztos_installer/build.py").read_text()
+        self.assertIn('for unit in bigos-mediad ztos-soundd; do', src)
+        self.assertIn('ConditionUser=$USERNAME', src)
+        dev = (ROOT / "scripts/dev/make-starlte-dev-image.sh").read_text()
+        self.assertIn('for unit in bigos-mediad ztos-soundd; do', dev)
+        self.assertIn('ConditionUser=bigos', dev)
+        ko = (ROOT / "prebuilts/modules/zrn-cpuidle.ko").read_bytes()
+        self.assertIn(b"mct_late_events", ko)
+
+    def test_overlay_scripts_are_executable(self):
+        for base in ("rootfs/overlay", "os/overlay", "devices/samsung-starlte/overlay"):
+            for path in (ROOT / base).rglob("*"):
+                if not path.is_file() or path.is_symlink():
+                    continue
+                if path.read_bytes()[:2] == b"#!":
+                    self.assertTrue(path.stat().st_mode & 0o111, f"{path.relative_to(ROOT)} is not executable")
+
     def test_hwguard_does_not_create_modules_load_cycle(self):
         unit = (ROOT / "rootfs/overlay/etc/systemd/system/bigos-hwguard.service").read_text()
         self.assertNotIn("Before=systemd-modules-load.service", unit)
