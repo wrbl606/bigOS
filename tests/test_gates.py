@@ -206,6 +206,67 @@ class ProvisioningSourceTests(unittest.TestCase):
         self.assertIn(b"standby_ms", bbd)
         self.assertIn(b"hub standby", bbd)
 
+    def test_safe_package_cleanup_no_aur_and_no_build_source(self):
+        from bigos.tools import verify_floors as vf
+        common = (ROOT / "os/packages/common").read_text().splitlines()
+        names = {name for line in common for name in line.split("#", 1)[0].split()}
+        for removed in ("nodejs", "npm", "yt-dlp", "cava"):
+            self.assertNotIn(removed, names)
+        # Superscan and its browser stack intentionally stay for now.
+        self.assertIn("wpewebkit", names)
+        self.assertIn("gst-plugin-pipewire", names)
+        src = (ROOT / "installer/ztos_installer/build.py").read_text()
+        self.assertIn("packages outside core/extra are forbidden", src)
+        self.assertIn("for repo in alarm aur; do", src)
+        self.assertIn('rm -rf "$R/usr/src/ztmetro"', src)
+        dev = (ROOT / "scripts/dev/make-starlte-dev-image.sh").read_text()
+        self.assertIn('for repo in ("alarm", "aur")', dev)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "etc").mkdir(parents=True)
+            (root / "etc/pacman.conf").write_text("[options]\n[core]\n[extra]\n[alarm]\n[aur]\n")
+            (root / "usr/src/ztmetro").mkdir(parents=True)
+            errors = vf.check_image(root)
+            self.assertTrue(any("[aur]" in e for e in errors), errors)
+            self.assertTrue(any("[alarm]" in e for e in errors), errors)
+            self.assertTrue(any("ztmetro build source" in e for e in errors), errors)
+
+    def test_updater_is_a_sandboxed_flutter_ffi_app(self):
+        manifest = (ROOT / "apps/updater/manifest.json").read_text()
+        self.assertIn('"com.bigos.updates"', manifest)
+        self.assertIn('"updates.control"', manifest)
+        self.assertIn('"display.window"', manifest)
+        self.assertNotIn('"network.client"', manifest)
+        self.assertNotIn('"audio.playback"', manifest)
+        pubspec = (ROOT / "apps/updater/pubspec.yaml").read_text()
+        self.assertIn("metro_ui:", pubspec)
+        self.assertIn("bigos_update:", pubspec)
+        self.assertIn("sdk/flutter/plugins/bigos_update", pubspec)
+        app_src = (ROOT / "apps/updater/lib/main.dart").read_text()
+        self.assertIn("package:metro_ui/metro_ui.dart", app_src)
+        self.assertIn("package:bigos_update/bigos_update.dart", app_src)
+        self.assertNotIn("MethodChannel", app_src)
+        self.assertNotIn("dart:io", app_src)
+        plugin_pub = (ROOT / "sdk/flutter/plugins/bigos_update/pubspec.yaml").read_text()
+        self.assertIn("ffiPlugin: true", plugin_pub)
+        plugin_src = (ROOT / "sdk/flutter/plugins/bigos_update/lib/bigos_update.dart").read_text()
+        self.assertIn("dart:ffi", plugin_src)
+        self.assertNotIn("MethodChannel", plugin_src)
+        self.assertTrue((ROOT / "rootfs/overlay/usr/local/bin/bigos-updated").exists())
+        self.assertTrue((ROOT / "rootfs/overlay/usr/local/bin/bigos-app-launch").exists())
+        self.assertIn("bigos-updated", (ROOT / "rootfs/overlay/etc/systemd/system/bigos-updated.service").read_text())
+        self.assertIn("updates", (ROOT / "rootfs/overlay/etc/tmpfiles.d/50-bigos-updates.conf").read_text())
+        app_unit = (ROOT / "rootfs/overlay/etc/systemd/system/bigos-app@.service").read_text()
+        self.assertNotIn("\nProtectKernelTunables=yes", app_unit)
+        self.assertIn("MemoryMax=768M", app_unit)
+        sandbox = (ROOT / "bigos/sandbox.py").read_text()
+        self.assertIn('"updates.control"', (ROOT / "bigos/manifest.py").read_text())
+        self.assertIn("UPDATES_HOST_DIR", sandbox)
+        self.assertIn("--unshare-user", sandbox)
+        self.assertIn("graphics-quirks.env", sandbox)
+        quirks = (ROOT / "devices/samsung-starlte/graphics-quirks.env").read_text()
+        self.assertIn("FLUTTER_ENGINE_SWITCHES=1", quirks)
+
     def test_overlay_scripts_are_executable(self):
         for base in ("rootfs/overlay", "os/overlay", "devices/samsung-starlte/overlay"):
             for path in (ROOT / base).rglob("*"):

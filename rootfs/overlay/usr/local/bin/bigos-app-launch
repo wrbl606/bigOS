@@ -1,0 +1,10 @@
+#!/bin/sh
+# Launch a signed sandboxed app through its per-app systemd unit. The unit
+# runs bigos-launch as the app's dedicated UID; this helper itself only asks
+# the active local session's scoped polkit rule to start bigos-app@<id>.
+set -eu
+app=${1:-}
+case "$app" in
+	''|.*|*[!a-z0-9._-]*) echo "usage: bigos-app-launch APP_ID" >&2; exit 2 ;;
+esac
+exec systemctl start --no-block "bigos-app@${app}.service"

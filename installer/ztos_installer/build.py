@@ -130,6 +130,20 @@ ARCHES = {"fujitsu-tablet": "x86_64"}
 TAR_TARGETS = ("gsi", "fujitsu-tablet")
 
 
+def device_codename(target: str) -> str:
+    """Codename used by signed update manifests for a build target."""
+    dev = DEVICES.get(target)
+    if dev:
+        path = ROOT / "devices" / dev / "device.toml"
+        if path.exists():
+            try:
+                return tomllib.loads(path.read_text()).get("device", {}).get("codename", dev)
+            except tomllib.TOMLDecodeError:
+                pass
+        return dev
+    return target
+
+
 def gsi_name(arch: str = "aarch64") -> str:
     return f"ztos-gsi-{gsi_version()}-{arch}.tar.zst"
 
@@ -289,6 +303,17 @@ mount --bind "$PKGCACHE" "$R/var/cache/pacman/pkg"
 rm -f "$R/etc/resolv.conf"; cp -L /etc/resolv.conf "$R/etc/resolv.conf"
 ch() { chroot "$R" /usr/bin/env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/bin HOME=/root LANG=C.UTF-8 "$@"; }
 P="pacman --disable-sandbox --noconfirm"
+# bigOS uses only Arch's official core and extra repositories.  Arch Linux
+# ARM's tarball enables [alarm] and [aur] by default; remove both so a build
+# can never resolve an AUR/community package by accident.
+for repo in alarm aur; do
+	awk -v header="[$repo]" '
+		/^\[/ { skip = ($0 == header) }
+		!skip { print }
+	' "$R/etc/pacman.conf" > "$R/etc/pacman.conf.new"
+	mv "$R/etc/pacman.conf.new" "$R/etc/pacman.conf"
+done
+rm -f "$R/var/lib/pacman/sync/alarm.db" "$R/var/lib/pacman/sync/aur.db"
 
 if [ "$TARGET" = starlte ]; then
 	# the kernel is ztOS's own boot image there, never a package
@@ -304,6 +329,24 @@ ch $P -Syu
 
 step "installing ztOS's packages (this is the long part)"
 ch $P -S --needed $PACKAGES
+
+step "checking packages come only from official repositories (no AUR)"
+cat > "$R/tmp/bigos-check-official.sh" <<'OFFICIAL'
+#!/bin/sh
+set -eu
+pacman -Qq | LC_ALL=C sort > /tmp/bigos-installed.txt
+pacman -Sl core extra | awk '{print $2}' | LC_ALL=C sort -u > /tmp/bigos-official.txt
+comm -23 /tmp/bigos-installed.txt /tmp/bigos-official.txt > /tmp/bigos-nonofficial.txt
+if [ -s /tmp/bigos-nonofficial.txt ]; then
+	echo "packages outside core/extra are forbidden (AUR/alarm/foreign):" >&2
+	cat /tmp/bigos-nonofficial.txt >&2
+	exit 1
+fi
+rm -f /tmp/bigos-installed.txt /tmp/bigos-official.txt /tmp/bigos-nonofficial.txt
+OFFICIAL
+chmod 755 "$R/tmp/bigos-check-official.sh"
+ch /tmp/bigos-check-official.sh
+rm -f "$R/tmp/bigos-check-official.sh"
 
 step "checking security package floors (CVE gates)"
 FLOORFILE=/tmp/bigos-floors.txt
@@ -342,6 +385,9 @@ rm -rf "$R/usr/src/ztmetro/ref"
 ch sh -c 'cd /usr/src/ztmetro && make clean >/dev/null 2>&1; make -j"$(nproc)" && make install'
 ch sh -c 'cd /usr/src/ztmetro && make install-browser'
 ch sh -c 'cd /usr/src/ztmetro && make clean >/dev/null 2>&1' || true
+# Sources are build-only; keep them out of shipped images.
+rm -rf "$R/usr/src/ztmetro"
+rmdir "$R/usr/src" 2>/dev/null || true
 
 step "installing bigOS security spine (no default credentials)"
 rm -rf "$R/usr/local/lib/bigos"; mkdir -p "$R/usr/local/lib/bigos"
@@ -492,7 +538,7 @@ step "turning on ztOS's services and profile gates"
 # (zrnperfd: the CPU and GPU clocks from ztOSIAL's Perf1; without it the
 # GPU rests at its lowest step and ztMETRO lags)
 for u in greetd NetworkManager systemd-resolved systemd-pstore ztos-pstore-keep ztoscoru \
-		ztos-iald zrnperfd zrn-passcoded bigos-firstboot bigos-hwguard; do
+		ztos-iald zrnperfd zrn-passcoded bigos-firstboot bigos-hwguard bigos-updated; do
 	ch systemctl enable "$u" > /dev/null 2>&1 || true
 done
 # User units for the shell session; enable them globally, but only for the
@@ -513,9 +559,11 @@ done
 install -Dm644 /dev/stdin "$R/etc/tmpfiles.d/bigos.conf" <<TMPFILES
 d /run/bigos 0770 root $USERNAME -
 d /run/bigos/app 0770 root $USERNAME -
+d /run/bigos-updates 0755 root root -
 d /var/lib/bigos 0755 root root -
 d /var/lib/bigos/apps 0700 root root -
 d /var/lib/bigos/mediad 0700 $USERNAME $USERNAME -
+d /var/lib/bigos/updates 0755 root root -
 TMPFILES
 for u in systemd-networkd getty@tty1; do
 	ch systemctl disable "$u" > /dev/null 2>&1 || true
@@ -541,9 +589,72 @@ done
 step "tidying up"
 rm -f "$R/etc/resolv.conf"; ln -sf /run/systemd/resolve/stub-resolv.conf "$R/etc/resolv.conf"
 rm -rf "$R/tmp/"* "$R/var/log/pacman.log"
-install -d "$R/etc/ztos"
+rm -f "$R/var/lib/pacman/sync/alarm.db" "$R/var/lib/pacman/sync/aur.db"
+install -d "$R/etc/ztos" "$R/etc/bigos"
 echo ztos > "$R/etc/ztos/built"
 date -u +%Y-%m-%dT%H:%MZ >> "$R/etc/ztos/built"
+printf '%s\n' "$DEVICE_CODENAME" > "$R/etc/bigos/device"
+printf '%s\n' "$ZTO_VERSION" > "$R/etc/bigos/version"
+# Preinstalled signed app bundles (built by scripts/build-flutter-apps.sh).
+if [ -n "${BIGOS_UPDATE_PUBKEY:-}" ] && [ -f "$BIGOS_UPDATE_PUBKEY" ]; then
+	install -Dm644 "$BIGOS_UPDATE_PUBKEY" "$R/etc/bigos/update-keys/$(basename "$BIGOS_UPDATE_PUBKEY")"
+fi
+if [ -n "${BIGOS_APP_PUBKEY:-}" ] && [ -f "$BIGOS_APP_PUBKEY" ]; then
+	install -Dm644 "$BIGOS_APP_PUBKEY" "$R/etc/bigos/trusted-keys/$(basename "$BIGOS_APP_PUBKEY")"
+fi
+if [ -n "${BIGOS_PREINSTALL_APPS:-}" ] && [ -d "$BIGOS_PREINSTALL_APPS" ]; then
+	install -d "$R/usr/lib/bigos/apps" "$R/var/lib/bigos/apps"
+	for appdir in "$BIGOS_PREINSTALL_APPS"/*; do
+		[ -d "$appdir" ] || continue
+		[ -f "$appdir/manifest.json" ] && [ -f "$appdir/manifest.json.minisig" ] || continue
+		app_id=$(basename "$appdir")
+		case "$app_id" in *[!a-z0-9._-]*|.*) echo "invalid app bundle $app_id" >&2; exit 1;; esac
+		cpin "$appdir" "$R/usr/lib/bigos/apps/$app_id"
+		find "$R/usr/lib/bigos/apps/$app_id" -type d -exec chmod 555 {} +
+		find "$R/usr/lib/bigos/apps/$app_id" -type f -perm /111 -exec chmod 555 {} +
+		find "$R/usr/lib/bigos/apps/$app_id" -type f ! -perm /111 -exec chmod 444 {} +
+		ch python3 - "$app_id" <<'PYAPP'
+import json, os, shutil, sys
+sys.path.insert(0, '/usr/local/lib')
+from bigos import accounts, paths
+aid = sys.argv[1]
+uid = accounts.allocate_app_uid(aid)
+accounts.ensure_app_user(aid, uid)
+state = accounts.state_dir(aid)
+state.mkdir(parents=True, exist_ok=True)
+os.chown(state, uid, uid)
+os.chmod(state, 0o700)
+bundle = f'/usr/lib/bigos/apps/{aid}'
+man = json.load(open(f'{bundle}/manifest.json'))
+dropin = paths.under('/', f'etc/systemd/system/bigos-app@{aid}.service.d/user.conf')
+dropin.parent.mkdir(parents=True, exist_ok=True)
+lines = ['[Service]', f'User={uid}', f'Group={uid}',
+         f'RuntimeDirectory=bigos-app-{aid}', 'RuntimeDirectoryMode=0700']
+if 'display.window' in man.get('capabilities', []):
+    lines.append(f'BindPaths=/run/user/{accounts.shell_uid()}/wayland-0:/run/bigos-app-{aid}/wayland-0')
+dropin.write_text('\n'.join(lines) + '\n')
+os.chmod(dropin, 0o644)
+# signed bundle metadata -> local XDG app list and icons
+for src_rel, dst_rel, suffixes in (
+        ('share/applications', 'usr/local/share/applications', ('.desktop',)),
+        ('share/icons', 'usr/local/share/icons', ('.svg', '.png'))):
+    src_root = f'{bundle}/{src_rel}'
+    if not os.path.isdir(src_root):
+        continue
+    for dirpath, _dirs, files in os.walk(src_root):
+        for name in files:
+            if not name.endswith(suffixes):
+                continue
+            src = os.path.join(dirpath, name)
+            rel = os.path.relpath(src, src_root)
+            dst = paths.under('/', f'{dst_rel}/{rel}')
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+            os.chown(dst, 0, 0)
+            os.chmod(dst, 0o644)
+PYAPP
+	done
+fi
 
 if [ "$OUTPUT" = tar ]; then
 	if [ "$TARGET" = gsi ]; then
@@ -609,6 +720,11 @@ def run_stage(s: Settings, log: Path) -> None:
         "DEVSRC": os.environ.get("ZTOS_DEVICE") or str(ROOT / "devices" / DEVICES.get(s.target, "none")),
         "DEVROOT": os.environ.get("ZTOS_DEVICE") or str(ROOT),
         "GSITAR": str(output(s)),
+        "DEVICE_CODENAME": device_codename(s.target),
+        "ZTO_VERSION": (ROOT / "VERSION").read_text().strip(),
+        "BIGOS_PREINSTALL_APPS": os.environ.get("BIGOS_PREINSTALL_APPS", ""),
+        "BIGOS_UPDATE_PUBKEY": os.environ.get("BIGOS_UPDATE_PUBKEY", ""),
+        "BIGOS_APP_PUBKEY": os.environ.get("BIGOS_APP_PUBKEY", ""),
         "PATH": os.environ.get("PATH", "/usr/bin"),
     }
     script = s.dir / "stage.sh"

@@ -51,7 +51,16 @@ def plan_for_app(app_id: str, root: str | Path = "/", manifest_path: str | Path 
     if man.app_id != app_id:
         raise LaunchError(f"manifest app_id {man.app_id!r} does not match requested {app_id!r}")
     state = ensure_state_dir(app_id, uid, root)
-    plan = sandbox.plan_sandbox(man, app_uid=uid, state=state, root=root)
+    shell_runtime = Path(f"/run/user/{accounts.shell_uid(root)}")
+    runtime_env = os.environ.get("RUNTIME_DIRECTORY", "").split(":", 1)[0]
+    private_runtime = Path(runtime_env) if runtime_env else Path(f"/run/bigos-app-{app_id}")
+    wayland_socket = shell_runtime / "wayland-0"
+    bound_wayland = private_runtime / "wayland-0"
+    if bound_wayland.exists():
+        wayland_socket = bound_wayland
+    plan = sandbox.plan_sandbox(man, app_uid=uid, state=state, root=root,
+                                app_runtime_dir=private_runtime,
+                                wayland_socket=wayland_socket)
     return man, plan, uid
 
 
@@ -83,6 +92,15 @@ def start_proxies(plan: sandbox.SandboxPlan) -> list[subprocess.Popen]:
 def run_app(man: manifest_mod.Manifest, plan: sandbox.SandboxPlan,
             extra_args: list[str] | None = None,
             dry_run: bool = False) -> int:
+    # The systemd instance runs bigos-launch under the dedicated app UID.
+    # Running it as the shell user/admin directly would defeat the per-app
+    # UID split, so refuse rather than silently sandboxing under the caller.
+    if not dry_run and os.geteuid() != plan.app_uid:
+        raise LaunchError(
+            f"{man.app_id} must be launched by bigos-app@{man.app_id}.service "
+            f"(expected uid {plan.app_uid}, running as {os.geteuid()}); "
+            f"use bigos-app-launch {man.app_id}"
+        )
     seccomp_fd = seccomp.memfd_filter()
     os.set_inheritable(seccomp_fd, True)
     try:

@@ -1,0 +1,26 @@
+# bigOS Updates
+
+The first sandboxed Flutter app in bigOS (`com.bigos.updates`). It uses
+[`metro_ui`](https://pub.dev/packages/metro_ui) for its UI and talks only to
+the root `bigos-updated` service through the reusable `bigos_update` FFI
+plugin under `sdk/flutter/plugins/`.
+
+- Capabilities: `display.window`, `updates.control` (no network, no audio).
+- It never runs pacman, never receives root and never sees host filesystem
+  paths. Check/download/install requests go through the typed FFI client.
+- Build host needs Flutter 3.47.x (Dart 3.13). The target bundle is the Linux
+  GTK release bundle built for the device architecture; run
+  `scripts/dev/build-flutter-apps.sh` on a host of that architecture, sign
+  `manifest.json` with minisign, and install with `bigos-appctl install`.
+- Dev S9 rebuild/deploy: `scripts/dev/phone-push-updates.sh` (pushes the
+  sources/plugin to the phone, builds natively, signs and installs with
+  `bigos-appctl`).
+
+## Development notes
+
+Do not run `flutter build linux` on an x86-64 host with `--target-platform=linux-arm64`:
+Flutter 3.47 still refuses cross Linux desktop builds. Build arm64 on the S9
+or an arm64 builder, and x64 on a desktop for nested/QEMU development.
+The device layer's `/vendor/ztos/graphics-quirks.env` is merged into the
+sandbox environment by `bigos-launch` so Impeller/Panfrost workarounds stay in
+the device contract, never in this app.

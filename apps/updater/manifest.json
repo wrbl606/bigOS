@@ -1,0 +1,12 @@
+{
+  "app_id": "com.bigos.updates",
+  "name": "Updates",
+  "version": "0.1.0",
+  "entrypoint": "bigos_updates",
+  "bundle": ".",
+  "capabilities": [
+    "display.window",
+    "updates.control"
+  ],
+  "description": "Signed bigOS system updates UI; talks only to bigos-updated through the bigos_update FFI plugin."
+}

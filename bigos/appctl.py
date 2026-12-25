@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import shutil
+import stat
 import sys
 from pathlib import Path
 
@@ -19,6 +20,32 @@ from . import accounts, manifest as manifest_mod, paths
 
 class InstallError(RuntimeError):
     pass
+
+
+def _install_bundle_metadata(bundle: Path, root: str | Path) -> None:
+    """Install signed app .desktop entries and icons for ztMETRO's app list."""
+    destinations = (
+        ("share/applications", "usr/local/share/applications",
+         (".desktop",)),
+        ("share/icons", "usr/local/share/icons", (".svg", ".png")),
+    )
+    for src_rel, dst_rel, suffixes in destinations:
+        src_root = bundle / src_rel
+        if not src_root.is_dir():
+            continue
+        for src in sorted(src_root.rglob("*")):
+            if not src.is_file() or src.is_symlink():
+                continue
+            if not any(src.name.endswith(s) for s in suffixes):
+                continue
+            rel = src.relative_to(src_root)
+            if ".." in rel.parts:
+                continue
+            dst = paths.under(root, f"{dst_rel}/{rel}")
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+            os.chown(dst, 0, 0)
+            os.chmod(dst, 0o644)
 
 
 def install_bundle(bundle_src: str | Path, manifest_path: str | Path | None,
@@ -34,6 +61,8 @@ def install_bundle(bundle_src: str | Path, manifest_path: str | Path | None,
     else:
         man = manifest_mod.load_manifest(mp, bundle_dir=src)
     uid = accounts.allocate_app_uid(man.app_id, root)
+    if os.geteuid() == 0:
+        accounts.ensure_app_user(man.app_id, uid, root)
     dest = paths.under(root, f"{paths.APP_BUNDLES}/{man.app_id}")
     dest.parent.mkdir(parents=True, exist_ok=True)
     # Replace atomically; source bundle is copied without following symlinks out.
@@ -52,14 +81,29 @@ def install_bundle(bundle_src: str | Path, manifest_path: str | Path | None,
             os.chmod(dirpath, 0o555)
             for f in filenames:
                 fp = os.path.join(dirpath, f)
+                if os.path.islink(fp):
+                    continue
                 os.chown(fp, 0, 0)
-                os.chmod(fp, 0o444)
+                mode = stat.S_IMODE(os.stat(fp).st_mode)
+                # Executables (the Flutter/GTK runner, helpers) must stay
+                # executable; app code otherwise ships read-only.
+                os.chmod(fp, 0o555 if mode & 0o111 else 0o444)
         os.chmod(dest, 0o555)
-    # Bind the systemd instance to this app's dedicated numeric UID/GID.
+        _install_bundle_metadata(dest, root)
+    # Bind the systemd instance to this app's dedicated numeric UID/GID and
+    # its private runtime directory. A Wayland client gets the socket bound
+    # into that private directory because /run/user/<shell> is 0700.
     if os.geteuid() == 0:
         dropin = paths.under(root, f"etc/systemd/system/bigos-app@{man.app_id}.service.d/user.conf")
         dropin.parent.mkdir(parents=True, exist_ok=True)
-        dropin.write_text(f"[Service]\nUser={uid}\nGroup={uid}\n")
+        lines = ["[Service]", f"User={uid}", f"Group={uid}",
+                 f"RuntimeDirectory=bigos-app-{man.app_id}", "RuntimeDirectoryMode=0700"]
+        if man.wayland:
+            shell_uid = accounts.shell_uid(root)
+            lines.append(
+                f"BindPaths=/run/user/{shell_uid}/wayland-0:/run/bigos-app-{man.app_id}/wayland-0"
+            )
+        dropin.write_text("\n".join(lines) + "\n")
         os.chmod(dropin, 0o644)
     state = accounts.state_dir(man.app_id, root)
     state.mkdir(parents=True, exist_ok=True)

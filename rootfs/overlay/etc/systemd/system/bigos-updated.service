@@ -1,0 +1,29 @@
+[Unit]
+Description=bigOS signed system updater
+After=network-online.target local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=PYTHONPATH=/usr/local/lib
+ExecStart=/usr/local/bin/bigos-updated
+Restart=on-failure
+RestartSec=2
+# Root is needed only for the update transaction (pacman / boot image);
+# the API authenticates every socket peer with SO_PEERCRED and the app's
+# installed updates.control capability.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0022
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

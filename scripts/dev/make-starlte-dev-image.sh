@@ -43,6 +43,9 @@ exists() { debugfs -R "stat $1" "$OUT" 2>/dev/null | grep -q '^Inode:'; }
 is_dir() { debugfs -R "stat $1" "$OUT" 2>/dev/null | grep -q 'Type: directory'; }
 CMDS=$TMP/debugfs.cmds
 : > "$CMDS"
+printf 'samsung-starlte\n' > "$TMP/device"
+tr -d ' \n' < "$ROOT/VERSION" > "$TMP/version"
+printf '\n' >> "$TMP/version"
 put() { # remote local mode uid gid
 	local remote=$1 local=$2 mode=$3 uid=$4 gid=$5
 	{ exists "$remote" && echo "rm $remote" >> "$CMDS"; } || true
@@ -53,6 +56,27 @@ rmfile() { { exists "$1" && echo "rm $1" >> "$CMDS"; } || true; }
 
 # Latest fixes developed after root.img was built.
 put /usr/local/lib/bigos/firstboot.py "$ROOT/bigos/firstboot.py" 0100644 0 0
+# Updater service, client modules and device identity.
+for mod in manifest.py sandbox.py launcher.py appctl.py accounts.py updater.py updater_daemon.py; do
+	put "/usr/local/lib/bigos/$mod" "$ROOT/bigos/$mod" 0100644 0 0
+done
+put /usr/local/bin/bigos-updated "$ROOT/rootfs/overlay/usr/local/bin/bigos-updated" 0100755 0 0
+put /usr/local/bin/bigos-app-launch "$ROOT/rootfs/overlay/usr/local/bin/bigos-app-launch" 0100755 0 0
+put /etc/systemd/system/bigos-updated.service \
+	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-updated.service" 0100644 0 0
+put /etc/systemd/system/bigos-app@.service \
+	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-app@.service" 0100644 0 0
+put /etc/tmpfiles.d/50-bigos-updates.conf \
+	"$ROOT/rootfs/overlay/etc/tmpfiles.d/50-bigos-updates.conf" 0100644 0 0
+put /etc/bigos/update.conf "$ROOT/rootfs/overlay/etc/bigos/update.conf" 0100644 0 0
+put /etc/bigos/device "$TMP/device" 0100644 0 0
+put /etc/bigos/version "$TMP/version" 0100644 0 0
+if [ -s "${BIGOS_UPDATE_PUBKEY:-$ROOT/build/dev/update_ed25519.pub}" ]; then
+	put /etc/bigos/update-keys/bigos.pub "${BIGOS_UPDATE_PUBKEY:-$ROOT/build/dev/update_ed25519.pub}" 0100644 0 0
+fi
+if [ -s "${BIGOS_APP_PUBKEY:-$ROOT/build/dev/app_ed25519.pub}" ]; then
+	put /etc/bigos/trusted-keys/bigos.pub "${BIGOS_APP_PUBKEY:-$ROOT/build/dev/app_ed25519.pub}" 0100644 0 0
+fi
 put /usr/local/bin/ztos-soundd "$ROOT/rootfs/overlay/usr/local/bin/ztos-soundd" 0100755 0 0
 exists /usr/local/bin/zboot-osk && echo "sif /usr/local/bin/zboot-osk mode 0100755" >> "$CMDS"
 put /etc/systemd/system/bigos-firstboot.service \
@@ -79,13 +103,40 @@ done
 if ! is_dir /var/lib/bigos/mediad; then
 	printf 'mkdir /var/lib/bigos/mediad\nsif /var/lib/bigos/mediad mode 040700\nsif /var/lib/bigos/mediad uid 1000\nsif /var/lib/bigos/mediad gid 1000\n' >> "$CMDS"
 fi
-# Preserve the existing tmpfiles lines and add the mediad state directory.
+if ! is_dir /etc/bigos/update-keys; then
+	printf 'mkdir /etc/bigos/update-keys\n' >> "$CMDS"
+fi
+if ! is_dir /var/lib/bigos/updates; then
+	printf 'mkdir /var/lib/bigos/updates\nsif /var/lib/bigos/updates mode 040755\nsif /var/lib/bigos/updates uid 0\nsif /var/lib/bigos/updates gid 0\n' >> "$CMDS"
+fi
+# Preserve the existing tmpfiles lines and add updater/mediad directories.
 debugfs -R 'dump /etc/tmpfiles.d/bigos.conf' "$OUT" "$TMP/tmpfiles" >/dev/null 2>&1 ||
 	printf 'd /run/bigos 0770 root bigos -\nd /run/bigos/app 0770 root bigos -\nd /var/lib/bigos 0755 root root -\nd /var/lib/bigos/apps 0700 root root -\n' > "$TMP/tmpfiles"
 grep -q '/var/lib/bigos/mediad' "$TMP/tmpfiles" ||
 	printf 'd /var/lib/bigos/mediad 0700 bigos bigos -\n' >> "$TMP/tmpfiles"
+grep -q '/run/bigos-updates' "$TMP/tmpfiles" ||
+	printf 'd /run/bigos-updates 0755 root root -\n' >> "$TMP/tmpfiles"
+grep -q '/var/lib/bigos/updates' "$TMP/tmpfiles" ||
+	printf 'd /var/lib/bigos/updates 0755 root root -\n' >> "$TMP/tmpfiles"
 put /etc/tmpfiles.d/bigos.conf "$TMP/tmpfiles" 0100644 0 0
+# Enable the root updater service.
+rmfile /etc/systemd/system/multi-user.target.wants/bigos-updated.service
+printf 'symlink /etc/systemd/system/multi-user.target.wants/bigos-updated.service /etc/systemd/system/bigos-updated.service\nsif /etc/systemd/system/multi-user.target.wants/bigos-updated.service uid 0\nsif /etc/systemd/system/multi-user.target.wants/bigos-updated.service gid 0\n' >> "$CMDS"
 
+# bigOS never enables Arch Linux ARM's [alarm]/[aur] repositories.
+debugfs -R 'dump /etc/pacman.conf' "$OUT" "$TMP/pacman.conf" >/dev/null 2>&1 || true
+if [ -s "$TMP/pacman.conf" ]; then
+	python3 - "$TMP/pacman.conf" <<'PYSTRIP'
+import re, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+text = p.read_text()
+for repo in ("alarm", "aur"):
+    text = re.sub(rf"(?ms)^\[{repo}\]\s*$(?:.*?)(?=^\[|\Z)", "", text)
+p.write_text(text)
+PYSTRIP
+	put /etc/pacman.conf "$TMP/pacman.conf" 0100644 0 0
+fi
 # Development profile and admin access.
 put /etc/bigos/profile "$TMP/profile" 0100644 0 0
 put /etc/bigos/firstboot.seed "$SEED" 0100600 0 0

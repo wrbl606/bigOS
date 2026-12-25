@@ -40,6 +40,7 @@ CAPABILITIES: dict[str, dict[str, Any]] = {
     "clipboard": {"session_talk": ["org.freedesktop.portal.Desktop"], "portal": True},
     "media.control": {"session_talk": ["org.mpris.MediaPlayer2.bigos.mediad"]},
     "media.player": {"own_mpris": True},
+    "updates.control": {"updates_socket": True},
     "contacts.read": {"system_talk": ["org.bigos.Contacts1"]},
     "sms.send": {"system_talk": ["org.bigos.Sms1"]},
     "call.logs.read": {"system_talk": ["org.bigos.CallLogs1"]},
@@ -124,6 +125,10 @@ class Manifest:
         if "audio.playback" in self.capabilities:
             return "playback"
         return None
+
+    @property
+    def updates_control(self) -> bool:
+        return "updates.control" in self.capabilities
 
     def ial_permissions(self) -> dict[str, set[str]]:
         perms: dict[str, set[str]] = {}

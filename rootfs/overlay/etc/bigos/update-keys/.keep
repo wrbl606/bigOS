@@ -1,0 +1,2 @@
+# Root-owned minisign public keys for signed update channel manifests.
+# Separate from trusted-keys (app bundles) so an app signer cannot sign OS updates.

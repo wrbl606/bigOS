@@ -25064,6 +25064,16 @@ int main(int argc, char *argv[]) {
 		wlr_backend_destroy(server.backend);
 		return 1;
 	}
+	/* Sandboxed clients run under dedicated app UIDs and reach Wayland through
+	 * a bind mount in their private runtime dir. The shell runtime dir stays
+	 * 0700, so making only the socket connectable does not expose it to other
+	 * UIDs; without this the bind-mounted inode is not writable for them. */
+	{
+		const char *rt = getenv("XDG_RUNTIME_DIR");
+		char wpath[512];
+		snprintf(wpath, sizeof(wpath), "%s/%s", rt && rt[0] ? rt : "/run/user/1000", socket);
+		chmod(wpath, 0666);
+	}
 	if (!wlr_backend_start(server.backend)) {
 		wlr_backend_destroy(server.backend);
 		wl_display_destroy(server.wl_display);

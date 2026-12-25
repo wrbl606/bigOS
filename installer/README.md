@@ -186,7 +186,7 @@ is; rebuild it from the current source to include later kernel fixes.
 | Shell | ztMETRO, and only ztMETRO: no other desktop is installed |
 | First start | Welcome: Start and tiles, getting around (back, the app switcher, the action centre, the keyboard), your apps, making apps |
 | Apps | Settings, Files, Music UI, GNOME Terminal, browser build hook; bundled Phone/Messaging/People/DevTest/App Store and PySide6 SDK were dropped in the bigOS fork |
-| Updates | Pacman-coupled updater and ztstore were dropped in the bigOS fork |
+| Updates | Signed `bigos-updated` service + sandboxed Flutter `com.bigos.updates` app (see `docs/UPDATER.md`) |
 | Media | Headless `bigos-mediad` broker + separate UID media worker; Flutter UI scaffold in `apps/player/` |
 | Developing | Signed `manifest.json` + `.minisig` apps installed with `bigos-appctl` (no shared zygote) |
 

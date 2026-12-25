@@ -12,13 +12,16 @@ ExecStart=/usr/local/bin/bigos-launch --app %i
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
-MemoryMax=512M
+MemoryMax=768M
 MemorySwapMax=0
 TasksMax=256
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ProtectKernelTunables=yes
+# Do not set ProtectKernelTunables=yes here: bubblewrap 0.11's
+# --disable-userns probes /proc/sys/user/max_user_namespaces and fails when
+# systemd has remounted /proc/sys read-only. The app is still in an
+# unprivileged user namespace with no capabilities.
 ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictRealtime=yes

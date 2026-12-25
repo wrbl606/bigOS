@@ -52,6 +52,28 @@ class AccountTests(unittest.TestCase):
             # Registry is valid TOML and survives reload.
             self.assertIn("com.example.two", (root / "etc/bigos/apps.toml").read_text())
 
+    def test_app_system_user_has_locked_passwd_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "etc").mkdir()
+            (root / "usr/bin").mkdir(parents=True)
+            (root / "usr/bin/nologin").write_text("")
+            (root / "etc/passwd").write_text("root:x:0:0:root:/root:/bin/bash\n")
+            (root / "etc/group").write_text("root:x:0:\n")
+            (root / "etc/shadow").write_text("root:!::0:::::\n")
+            uid = accounts.allocate_app_uid("com.example.app", root)
+            name = accounts.ensure_app_user("com.example.app", uid, root)
+            self.assertEqual(name, f"bigos-app-{uid}")
+            passwd = (root / "etc/passwd").read_text()
+            group = (root / "etc/group").read_text()
+            shadow = (root / "etc/shadow").read_text()
+            self.assertIn(f"{name}:x:{uid}:{uid}:bigOS app com.example.app:", passwd)
+            self.assertIn(f"{name}:x:{uid}:", group)
+            self.assertIn(f"{name}:!:", shadow)
+            # Idempotent (repeat install does not duplicate entries).
+            accounts.ensure_app_user("com.example.app", uid, root)
+            self.assertEqual((root / "etc/passwd").read_text().count(name + ":"), 1)
+
     def test_invalid_app_id_rejected(self):
         for bad in ("../evil", "NoCaps", "a", "x/y"):
             with self.assertRaises(accounts.AccountError):

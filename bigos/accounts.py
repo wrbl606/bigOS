@@ -220,6 +220,52 @@ def shell_uid(root: str | Path | None = None) -> int:
         return SHELL_UID
 
 
+def app_system_name(uid: int) -> str:
+    """Short passwd/group name for a dedicated app UID (systemd needs one)."""
+    return f"bigos-app-{int(uid)}"
+
+
+def ensure_app_user(app_id: str, uid: int, root: str | Path | None = None) -> str:
+    """Ensure the app UID has passwd/group entries on the target root.
+
+    systemd requires a passwd entry even when User= is numeric. App UIDs are
+    still private (no shell, locked shadow entry) and remain outside
+    wheel/sudo/docker. Only modifies a root that already has /etc/passwd.
+    """
+    if not valid_app_id(app_id):
+        raise AccountError(f"invalid app id {app_id!r}")
+    uid = int(uid)
+    if uid < APP_UID_BASE:
+        raise AccountError(f"app uid must be >= {APP_UID_BASE}")
+    rootp = Path(root) if root is not None else Path("/")
+    passwd = rootp / "etc/passwd"
+    group = rootp / "etc/group"
+    if not passwd.exists() or not group.exists():
+        return app_system_name(uid)
+    name = app_system_name(uid)
+    home = f"/var/lib/bigos/apps/{app_id}"
+    shell = "/usr/bin/nologin" if (rootp / "usr/bin/nologin").exists() else "/bin/false"
+
+    def append_line(path: Path, line: str, match) -> None:
+        text = path.read_text()
+        for existing in text.splitlines():
+            fields = existing.split(":")
+            if match(fields):
+                return
+        if text and not text.endswith("\n"):
+            text += "\n"
+        path.write_text(text + line + "\n")
+
+    append_line(passwd, f"{name}:x:{uid}:{uid}:bigOS app {app_id}:{home}:{shell}",
+                lambda f: len(f) > 2 and (f[0] == name or f[2] == str(uid)))
+    append_line(group, f"{name}:x:{uid}:",
+                lambda f: len(f) > 2 and (f[0] == name or f[2] == str(uid)))
+    shadow = rootp / "etc/shadow"
+    if shadow.exists():
+        append_line(shadow, f"{name}:!::0:::::", lambda f: len(f) > 0 and f[0] == name)
+    return name
+
+
 def state_dir(app_id: str, root: str | Path | None = None) -> Path:
     if not valid_app_id(app_id):
         raise AccountError(f"invalid app id {app_id!r}")

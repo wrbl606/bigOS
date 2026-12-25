@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shlex
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -10,6 +11,17 @@ from typing import Any
 
 from . import accounts, paths, seccomp
 from .manifest import Manifest, FORBIDDEN_BUS_NAMES
+
+UPDATES_HOST_DIR = "/run/bigos-updates"
+UPDATES_SOCKET = "/run/bigos-updates/updates.sock"
+DEVICE_QUIRKS_ENV = "vendor/ztos/graphics-quirks.env"
+PROTECTED_ENV = frozenset({
+    "PATH", "HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+    "XDG_DATA_HOME", "XDG_STATE_HOME", "TMPDIR", "LANG", "BIGOS_APP_ID",
+    "BIGOS_SANDBOX", "BIGOS_SECURITY_CONTEXT", "GDK_BACKEND", "NO_AT_BRIDGE",
+    "DBUS_SESSION_BUS_ADDRESS", "DBUS_SYSTEM_BUS_ADDRESS", "WAYLAND_DISPLAY",
+    "PIPEWIRE_RUNTIME_DIR",
+})
 
 
 @dataclass
@@ -65,9 +77,32 @@ def _proxy_argv(bus_address: str, socket_path: str, talk: tuple[str, ...], own: 
     return argv
 
 
+def _device_quirks(root: Path) -> dict[str, str]:
+    """Read the device layer's allow-listed graphics environment, if any."""
+    path = root / DEVICE_QUIRKS_ENV
+    out: dict[str, str] = {}
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return out
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip()
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", key) or key in PROTECTED_ENV:
+            continue
+        if len(value) > 256 or any(ch in value for ch in "\n\r\0"):
+            continue
+        out[key] = value
+    return out
+
+
 def plan_sandbox(manifest: Manifest, *, app_uid: int, app_gid: int | None = None,
                  bundle: str | Path | None = None, state: str | Path | None = None,
                  root: str | Path = "/", runtime_dir: str | Path | None = None,
+                 app_runtime_dir: str | Path | None = None,
                  wayland_socket: str | Path | None = None,
                  pipewire_socket: str | Path | None = None,
                  bus_proxy_socket: str | Path | None = None,
@@ -89,8 +124,10 @@ def plan_sandbox(manifest: Manifest, *, app_uid: int, app_gid: int | None = None
     state_path = Path(state) if state is not None else accounts.state_dir(app_id, root)
     shell_uid = accounts.shell_uid(root) if shell_uid is None else shell_uid
     runtime = Path(runtime_dir) if runtime_dir is not None else Path(f"/run/user/{shell_uid}")
+    private_runtime = (Path(app_runtime_dir) if app_runtime_dir is not None
+                       else Path(f"/run/bigos-app-{app_id}"))
     if bus_proxy_socket is None:
-        bus_proxy_socket = Path(f"/run/bigos/proxies/{app_id}-session.sock")
+        bus_proxy_socket = private_runtime / "xdg-session.sock"
     bus_proxy_socket = Path(bus_proxy_socket)
     if wayland_socket is None:
         wayland_socket = runtime / "wayland-0"
@@ -108,7 +145,7 @@ def plan_sandbox(manifest: Manifest, *, app_uid: int, app_gid: int | None = None
     system_proxy: list[str] = []
     if system_talk:
         system_proxy = _proxy_argv("unix:path=/run/dbus/system_bus_socket",
-                                   f"/run/bigos/proxies/{app_id}-system.sock",
+                                   str(private_runtime / "xdg-system.sock"),
                                    system_talk, ())
 
     env: dict[str, str] = {
@@ -127,12 +164,17 @@ def plan_sandbox(manifest: Manifest, *, app_uid: int, app_gid: int | None = None
         "GDK_BACKEND": "wayland",
         "NO_AT_BRIDGE": "1",
     }
+    # Device layer quirks (e.g. Panfrost/Impeller flags) are data, never
+    # hardcoded in bigos-core. Protected keys cannot be overridden.
+    for key, value in _device_quirks(rootp).items():
+        env.setdefault(key, value)
 
     argv: list[str] = [
         bwrap,
         "--die-with-parent",
         "--new-session",
         "--unshare-all",
+        "--unshare-user",
         "--cap-drop", "ALL",
         "--disable-userns",
         "--clearenv",
@@ -166,6 +208,14 @@ def plan_sandbox(manifest: Manifest, *, app_uid: int, app_gid: int | None = None
     if manifest.wayland:
         argv += ["--dir", "/run/user/0", "--bind", str(wayland_socket), "/run/user/0/wayland-0"]
         env["WAYLAND_DISPLAY"] = "wayland-0"
+        # Flutter/GTK needs the GPU render node and shared memory for its
+        # Wayland buffers. Only display.window grants these device nodes.
+        argv += ["--dev-bind-try", "/dev/dri", "/dev/dri", "--tmpfs", "/dev/shm"]
+    if manifest.updates_control:
+        # App-facing updater endpoint. The daemon authenticates peers by UID
+        # and installed capability; the mount is only a convenience path.
+        argv += ["--bind-try", UPDATES_HOST_DIR, UPDATES_HOST_DIR]
+        env["BIGOS_UPDATER_SOCKET"] = UPDATES_SOCKET
     if manifest.pipewire:
         # Only the native PipeWire socket: NEVER the PulseAudio compat socket.
         argv += ["--dir", "/run/pipewire", "--bind", str(pipewire_socket), "/run/pipewire/pipewire-0"]
@@ -197,7 +247,7 @@ def plan_sandbox(manifest: Manifest, *, app_uid: int, app_gid: int | None = None
         system_proxy_argv=system_proxy,
         seccomp_bytes=filter_bytes,
         scope_properties={
-            "MemoryMax": "512M",
+            "MemoryMax": "768M",
             "MemorySwapMax": "0",
             "TasksMax": "256",
             "NoNewPrivileges": "yes",

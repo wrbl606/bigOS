@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Updates
+Comment=Signed bigOS system updates
+Exec=/usr/local/bin/bigos-app-launch com.bigos.updates
+TryExec=/usr/local/bin/bigos-app-launch
+Icon=com.bigos.updates
+Terminal=false
+Categories=System;Settings;

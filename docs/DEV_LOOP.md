@@ -142,6 +142,15 @@ command on the host so remote `$` variables expand on the phone, not locally.
 Without `--root`, run each privileged segment explicitly with `sudo -n` (or
 use `--root`).
 
+### Build and deploy the sandboxed Updates app
+```sh
+MINISIGN=/path/to/minisign ./scripts/dev/phone-push-updates.sh
+```
+Builds the arm64 Flutter app natively on the phone using the arm64 Flutter SDK
+at `/home/bigos/flutter`, signs on the host with `build/dev/app_ed25519`, deploys
+`bigos-updated`, and installs `com.bigos.updates` with `bigos-appctl`. See
+`docs/UPDATER.md` for the update channel and daemon protocol.
+
 ### Rebuild and install the shell/apps natively on the phone
 
 No image rebuild is needed; the phone has the aarch64 toolchain and headers:

@@ -150,6 +150,40 @@ class SandboxTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self._plan([], uid=bad_uid)
 
+    def test_runtime_socket_device_quirks_and_private_proxy_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            quirks = root / "vendor/ztos/graphics-quirks.env"
+            quirks.parent.mkdir(parents=True)
+            quirks.write_text("PAN_MESA_DEBUG=noafbc\nFLUTTER_ENGINE_SWITCHES=1\n"
+                              "FLUTTER_ENGINE_SWITCH_1=enable-impeller=false\n"
+                              "HOME=/evil\nBAD KEY=1\n")
+            man = manifest.parse_manifest({
+                "app_id": "com.example.updates", "version": "1", "entrypoint": "run",
+                "capabilities": ["display.window", "updates.control", "portal.filechooser"],
+            })
+            plan = sandbox.plan_sandbox(
+                man, app_uid=20000, bundle="/usr/lib/bigos/apps/com.example.updates",
+                state="/var/lib/bigos/apps/com.example.updates", root=root,
+                app_runtime_dir="/run/bigos-app-com.example.updates",
+            )
+            argv = plan.bwrap_argv()
+            joined = " ".join(argv)
+            self.assertIn("--unshare-user", argv)
+            self.assertIn("--dev-bind-try /dev/dri /dev/dri", joined)
+            self.assertIn("--tmpfs /dev/shm", joined)
+            self.assertIn("--bind-try /run/bigos-updates /run/bigos-updates", joined)
+            self.assertEqual(plan.env["PAN_MESA_DEBUG"], "noafbc")
+            self.assertEqual(plan.env["FLUTTER_ENGINE_SWITCHES"], "1")
+            self.assertEqual(plan.env["FLUTTER_ENGINE_SWITCH_1"], "enable-impeller=false")
+            self.assertEqual(plan.env["HOME"], "/data")
+            self.assertNotIn("BAD KEY", plan.env)
+            self.assertEqual(plan.env["BIGOS_UPDATER_SOCKET"],
+                             "/run/bigos-updates/updates.sock")
+            self.assertIn("/run/bigos-app-com.example.updates/xdg-session.sock",
+                          " ".join(plan.session_proxy_argv))
+            self.assertNotIn("/run/bigos/proxies", joined)
+
     def test_plan_json_serializable(self):
         plan = self._plan(["display.window"])
         data = json.loads(plan.to_json())
