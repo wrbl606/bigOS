@@ -400,11 +400,21 @@ else
 fi
 # The shell user is deliberately not granted sudo; only the admin account has
 # normal password-checked sudo with tty tickets and a short timeout.
-install -Dm440 /dev/stdin "$R/etc/sudoers.d/10-admin" <<SUDO
+if [ "$PROFILE" = dev ]; then
+	# Development images: the key-only admin SSH login may run hardware
+	# diagnostics without a second interactive password. Never written to prod.
+	install -Dm440 /dev/stdin "$R/etc/sudoers.d/10-admin" <<SUDO
+Defaults tty_tickets
+Defaults timestamp_timeout=5
+$ADMIN_USER ALL=(ALL:ALL) NOPASSWD: ALL
+SUDO
+else
+	install -Dm440 /dev/stdin "$R/etc/sudoers.d/10-admin" <<SUDO
 Defaults tty_tickets
 Defaults timestamp_timeout=5
 $ADMIN_USER ALL=(ALL:ALL) ALL
 SUDO
+fi
 chmod 440 "$R"/etc/sudoers.d/* 2>/dev/null || true
 # Provision the admin authorized key only when explicitly requested by the build.
 KEYPROV=false

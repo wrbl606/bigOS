@@ -176,7 +176,7 @@ def adb_state() -> str:
     return "none"
 
 
-def install_phone(root_image: Path, ask) -> None:
+def install_phone(root_image: Path, ask, profile: str = "prod") -> None:
     """Steps 3 to 7 of PHONE_GUIDE. `ask(question) -> bool` asks the person at
     the computer; nothing is written to the phone without a yes, and the
     erasing step wants the word typed out."""
@@ -184,7 +184,8 @@ def install_phone(root_image: Path, ask) -> None:
     if state != "recovery":
         raise Fail(f"the phone is not in TWRP over adb (adb says: {state}). Start TWRP (Volume Up + Bixby + "
                    "Power) and plug it in, then run this again.")
-    boot = ROOT / "out" / "ztos-boot.img"
+    dev = profile == "dev"
+    boot = ROOT / "out" / ("ztos-boot-dev.img" if dev else "ztos-boot.img")
     # Building the boot image needs the mainline tree, toolchain, static
     # busybox and TWRP's image in stock/; a fresh clone may not have them yet,
     # so it can fall back to the prebuilt image.
@@ -201,8 +202,12 @@ def install_phone(root_image: Path, ask) -> None:
             shutil.copy(ROOT / "prebuilts" / "boot" / "ztos-starlte-boot.img", boot)
     elif not boot.exists() or ask("Build ztOS's boot image again? (no: use the one already built)", default=False):
         say("building the boot image (kernel, drivers, start-up program)")
-        subprocess.run([str(ROOT / "scripts" / "build-boot.sh"), "ztos-boot", "--fallback", "recovery",
-                        "--power", "--touch", "--cpufreq", "--gpu", "--decon", "--wlan"], check=True)
+        boot_name = "ztos-boot-dev" if dev else "ztos-boot"
+        cmd = [str(ROOT / "scripts" / "build-boot.sh"), boot_name, "--fallback", "recovery",
+               "--power", "--touch", "--cpufreq", "--gpu", "--decon", "--wlan"]
+        if dev:
+            cmd += ["--cmdline", "bigos.profile=dev"]
+        subprocess.run(cmd, check=True)
     if not ask("Write ztOS's boot image to BOOT after the system?"):
         raise Fail("stopped before writing anything")
     print("\nNext: the system goes into USERDATA from TWRP. EVERYTHING ON THE PHONE'S USER DATA IS ERASED.")

@@ -69,6 +69,28 @@ class GateTests(unittest.TestCase):
             self.assertIn("NOPASSWD", joined)
             self.assertIn("dev rescue tool", joined)
 
+    def test_image_gate_dev_allows_only_admin_nopasswd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "etc/bigos").mkdir(parents=True)
+            (root / "etc/bigos/accounts.toml").write_text(accounts.render_accounts_toml("bigos", "admin", True))
+            (root / "etc/bigos/profile").write_text("dev\n")
+            (root / "etc/shadow").write_text("root:!*:19000:0:99999:7:::\nbigos:!!:19000:0:99999:7:::\n")
+            (root / "etc/sudoers.d").mkdir(parents=True)
+            (root / "etc/sudoers.d/10-admin").write_text(
+                "Defaults tty_tickets\nadmin ALL=(ALL:ALL) NOPASSWD: ALL\n")
+            pulse = root / "etc/pipewire/pipewire-pulse.conf.d"
+            pulse.mkdir(parents=True)
+            (pulse / "10-bigos-no-modules.conf").write_text("pulse.allow-module-loading = false\n")
+            self.assertEqual(verify_floors.check_image(root), [])
+            # The shell user must never get a passwordless grant, even in dev.
+            (root / "etc/sudoers.d/10-admin").write_text("bigos ALL=(ALL) NOPASSWD: ALL\n")
+            self.assertTrue(any("NOPASSWD" in e for e in verify_floors.check_image(root)))
+            # Nor may another sudoers drop-in.
+            (root / "etc/sudoers.d/10-admin").write_text("admin ALL=(ALL:ALL) NOPASSWD: ALL\n")
+            (root / "etc/sudoers.d/20-other").write_text("admin ALL=(ALL:ALL) NOPASSWD: ALL\n")
+            self.assertTrue(any("20-other" in e for e in verify_floors.check_image(root)))
+
     def test_qemu_boot_gate_script_exists_and_prod_checks(self):
         script = ROOT / "tests/qemu/boot-gates.sh"
         self.assertTrue(script.exists())
@@ -129,7 +151,10 @@ class ProvisioningSourceTests(unittest.TestCase):
         self.assertIn("passwd -l root", src)
         self.assertIn("passwd -l \"$ADMIN_USER\"", src)
         self.assertNotIn("%wheel", src)
-        self.assertNotIn("NOPASSWD", src)
+        # Passwordless admin sudo exists only in the dev branch, never prod.
+        self.assertIn('if [ "$PROFILE" = dev ]; then', src)
+        self.assertIn('$ADMIN_USER ALL=(ALL:ALL) NOPASSWD: ALL', src)
+        self.assertIn('$ADMIN_USER ALL=(ALL:ALL) ALL', src)
         self.assertIn("authorized_keys", src)  # cleanup + explicit admin provisioning only
         self.assertIn("PROFILE", src)
         self.assertIn("sshd", src)

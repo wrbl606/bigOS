@@ -179,7 +179,7 @@ def cmd_install(args):
     elif s.target in b.ARCHES:
         t.install_pc(s, image)
     else:
-        t.install_phone(image, ask)
+        t.install_phone(image, ask, s.profile)
 
 
 def cmd_build(args):

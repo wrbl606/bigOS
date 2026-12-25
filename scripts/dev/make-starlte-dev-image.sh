@@ -1,0 +1,93 @@
+#!/bin/bash
+# Make a fast developer copy of an already-built starlte root image:
+#   - profile=dev
+#   - key-only admin SSH (authorized_keys from build/dev/admin_ed25519.pub)
+#   - dev-only passwordless sudo for admin (never written to prod images)
+#   - first-boot PIN seed, so the phone comes up provisioned without a keypad
+#   - latest hwguard/firstboot/splash unit fixes and ztos-pinpad
+#
+# Usage: scripts/dev/make-starlte-dev-image.sh [source.img] [output.img]
+# Then flash root-dev.img to USERDATA from TWRP (or patch a live phone from TWRP).
+set -euo pipefail
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+SRC=${1:-$ROOT/build/ztos/starlte/root.img}
+OUT=${2:-$ROOT/build/ztos/starlte/root-dev.img}
+KEY=${BIGOS_DEV_KEY:-$ROOT/build/dev/admin_ed25519}
+PUB=${KEY}.pub
+SEED=${BIGOS_DEV_SEED:-$ROOT/build/dev/firstboot.seed}
+
+[ -s "$SRC" ] || { echo "missing source image: $SRC" >&2; exit 1; }
+[ -s "$PUB" ] || { echo "missing dev public key: $PUB (generate: ssh-keygen -t ed25519 -N '' -f $KEY)" >&2; exit 1; }
+[ -s "$SEED" ] || { echo "missing first-boot seed: $SEED (e.g. printf 'pin:7391\\n' > $SEED; chmod 600 $SEED)" >&2; exit 1; }
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+printf 'dev\n' > "$TMP/profile"
+printf 'Defaults tty_tickets\nDefaults timestamp_timeout=5\nadmin ALL=(ALL:ALL) NOPASSWD: ALL\n' > "$TMP/sudoers"
+printf 'AllowUsers admin\n' > "$TMP/sshd-allow"
+python3 - "$ROOT" "$TMP/accounts.toml" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from bigos import accounts
+Path(sys.argv[2]).write_text(accounts.render_accounts_toml("bigos", "admin", True))
+PY
+
+if [ "$(readlink -f "$SRC")" = "$(readlink -f "$OUT" 2>/dev/null || true)" ]; then
+	echo "output must differ from source" >&2; exit 1
+fi
+echo "copying $SRC -> $OUT"
+cp --sparse=always --reflink=auto "$SRC" "$OUT"
+
+exists() { debugfs -R "stat $1" "$OUT" 2>/dev/null | grep -q '^Inode:'; }
+is_dir() { debugfs -R "stat $1" "$OUT" 2>/dev/null | grep -q 'Type: directory'; }
+CMDS=$TMP/debugfs.cmds
+: > "$CMDS"
+put() { # remote local mode uid gid
+	local remote=$1 local=$2 mode=$3 uid=$4 gid=$5
+	{ exists "$remote" && echo "rm $remote" >> "$CMDS"; } || true
+	printf 'write %s %s\nsif %s mode %s\nsif %s uid %s\nsif %s gid %s\n' \
+		"$local" "$remote" "$remote" "$mode" "$remote" "$uid" "$remote" "$gid" >> "$CMDS"
+}
+rmfile() { { exists "$1" && echo "rm $1" >> "$CMDS"; } || true; }
+
+# Latest fixes developed after root.img was built.
+put /usr/local/lib/bigos/firstboot.py "$ROOT/bigos/firstboot.py" 0100644 0 0
+put /etc/systemd/system/bigos-firstboot.service \
+	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-firstboot.service" 0100644 0 0
+put /etc/systemd/system/ztos-splash.service \
+	"$ROOT/rootfs/overlay/etc/systemd/system/ztos-splash.service" 0100644 0 0
+put /etc/systemd/system/bigos-hwguard.service \
+	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-hwguard.service" 0100644 0 0
+if [ -x "$ROOT/build/ztos-pinpad" ]; then
+	put /usr/local/bin/ztos-pinpad "$ROOT/build/ztos-pinpad" 0100755 0 0
+fi
+
+# Development profile and admin access.
+put /etc/bigos/profile "$TMP/profile" 0100644 0 0
+put /etc/bigos/firstboot.seed "$SEED" 0100600 0 0
+put /etc/bigos/accounts.toml "$TMP/accounts.toml" 0100644 0 0
+put /etc/sudoers.d/10-admin "$TMP/sudoers" 0100440 0 0
+put /etc/ssh/sshd_config.d/20-bigos-allow.conf "$TMP/sshd-allow" 0100644 0 0
+if ! is_dir /home/admin/.ssh; then
+	printf 'mkdir /home/admin/.ssh\nsif /home/admin/.ssh mode 040700\nsif /home/admin/.ssh uid 1001\nsif /home/admin/.ssh gid 1001\n' >> "$CMDS"
+fi
+put /home/admin/.ssh/authorized_keys "$PUB" 0100600 1001 1001
+rmfile /var/lib/bigos/provisioned
+
+# Prod masks sshd by symlinking it to /dev/null; dev unmasks and enables it.
+rmfile /etc/systemd/system/sshd.service
+rmfile /etc/systemd/system/multi-user.target.wants/sshd.service
+printf 'symlink /etc/systemd/system/multi-user.target.wants/sshd.service /usr/lib/systemd/system/sshd.service\nsif /etc/systemd/system/multi-user.target.wants/sshd.service uid 0\nsif /etc/systemd/system/multi-user.target.wants/sshd.service gid 0\n' >> "$CMDS"
+
+debugfs -w -f "$CMDS" "$OUT" > "$TMP/debugfs.log" 2>&1 || {
+	tail -40 "$TMP/debugfs.log" >&2; exit 1
+}
+e2fsck -fy "$OUT" > "$TMP/fsck.log" 2>&1 || { tail -20 "$TMP/fsck.log" >&2; exit 1; }
+e2fsck -fn "$OUT" > /dev/null 2>&1
+
+echo "dev image ready: $OUT"
+echo "  profile: $(debugfs -R 'cat /etc/bigos/profile' "$OUT" 2>/dev/null | tr -d '\r\n')"
+echo "  admin key: $(debugfs -R 'cat /home/admin/.ssh/authorized_keys' "$OUT" 2>/dev/null | cut -d' ' -f1-2)"
+echo "  first-boot PIN seed: $(cat "$SEED")"
+echo "  flash: ./scripts/flash-root-adb.sh \"$OUT\" (phone in TWRP)"

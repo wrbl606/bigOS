@@ -90,6 +90,13 @@ def check_static(repo: Path = ROOT) -> list[str]:
 def check_image(root: Path) -> list[str]:
     """Inspect a packed rootfs while it is still a directory (build-time)."""
     errors: list[str] = []
+    admin_name = "admin"
+    accounts = root / "etc/bigos/accounts.toml"
+    if accounts.exists():
+        try:
+            admin_name = tomllib.loads(accounts.read_text()).get("admin", {}).get("name", "admin")
+        except tomllib.TOMLDecodeError:
+            pass
     shadow = root / "etc/shadow"
     if shadow.exists():
         for line in shadow.read_text().splitlines():
@@ -125,11 +132,16 @@ def check_image(root: Path) -> list[str]:
         for wants in (root / "etc/systemd/system/multi-user.target.wants",):
             if wants.is_dir() and any("sshd" in p.name for p in wants.iterdir()):
                 errors.append("prod image enables sshd")
-    # Any sudoers file must not contain NOPASSWD or wheel group grants.
+    # Production must never contain NOPASSWD or wheel grants. The dev profile
+    # may let the key-only admin account run diagnostics without a password,
+    # but never the shell user and never another sudoers file.
+    dev_admin_rule = f"{admin_name} ALL=(ALL:ALL) NOPASSWD: ALL"
     for sudoers in (root / "etc/sudoers.d").glob("*") if (root / "etc/sudoers.d").is_dir() else []:
         text = sudoers.read_text()
         if "NOPASSWD" in text:
-            errors.append(f"{sudoers.name}: NOPASSWD forbidden")
+            allowed_dev = prof == "dev" and sudoers.name == "10-admin" and dev_admin_rule in text
+            if not allowed_dev:
+                errors.append(f"{sudoers.name}: NOPASSWD forbidden")
         if "%wheel" in text:
             errors.append(f"{sudoers.name}: broad wheel grant forbidden")
     # No bundled authorized_keys except the explicitly provisioned admin key.
