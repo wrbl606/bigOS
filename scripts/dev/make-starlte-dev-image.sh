@@ -71,11 +71,6 @@ if ! is_dir /etc/phosh; then
 	printf 'mkdir /etc/phosh\n' >> "$CMDS"
 fi
 put /etc/phosh/phoc.ini "$ROOT/devices/samsung-starlte/overlay/etc/phosh/phoc.ini" 0100644 0 0
-if ! is_dir /usr/share/wayland-sessions; then
-	printf 'mkdir /usr/share/wayland-sessions\n' >> "$CMDS"
-fi
-put /usr/share/wayland-sessions/phosh.desktop \
-	"$ROOT/rootfs/overlay/usr/share/wayland-sessions/phosh.desktop" 0100644 0 0
 put /etc/systemd/system/bigos-updated.service \
 	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-updated.service" 0100644 0 0
 put /etc/systemd/system/bigos-app@.service \

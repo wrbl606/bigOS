@@ -1,6 +1,0 @@
-[Desktop Entry]
-Name=Phosh (bigOS experimental)
-Comment=Phosh on Phoc — bigOS dev session
-Exec=/usr/local/bin/bigos-phosh-session
-Type=Application
-DesktopNames=Phosh;GNOME

@@ -41,8 +41,6 @@ class PhoshParallelSessionTests(unittest.TestCase):
         self.assertIn("[output:DSI-1]", ini)
         self.assertIn("scale = 4", ini)
         self.assertIn("xwayland=false", ini)
-        desktop = (ROOT / "rootfs/overlay/usr/share/wayland-sessions/phosh.desktop").read_text()
-        self.assertIn("Exec=/usr/local/bin/bigos-phosh-session", desktop)
 
     def test_zboot_session_supports_parallel_phosh_dev_session(self):
         script = ROOT / "rootfs/overlay/usr/local/sbin/zboot-session"

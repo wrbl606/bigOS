@@ -50,8 +50,9 @@ The wrapper is `/usr/local/bin/bigos-phosh-session`. It:
 - execs `/usr/bin/phosh-session` (which starts `phoc` and
   `gnome-session --session=phosh`).
 
-Phoc output configuration lives in `/etc/phosh/phoc.ini` from the starlte
-device overlay (DSI-1, scale 4 = 360x740 logical, XWayland off for the first
+The packaged Arch Linux ARM `phosh` session entry stays package-owned; the
+bigOS wrapper is selected directly by greetd. Phoc output configuration lives
+in `/etc/phosh/phoc.ini` from the starlte device overlay (DSI-1, scale 4 = 360x740 logical, XWayland off for the first
 bring-up). Phosh packages are installed only for `--profile=dev` builds via
 `os/packages/phosh`; prod image builds do not carry them.
 
