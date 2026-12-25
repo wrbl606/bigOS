@@ -1,5 +1,9 @@
 # bigOS Player (Level 1)
 
+See [`docs/MILESTONE_AUDIO_PLAYER.md`](../../docs/MILESTONE_AUDIO_PLAYER.md)
+for the active milestone definition, broker wiring and reusable Flutter SDK
+plugin requirements.
+
 Flutter UI built with the official Flutter Linux GTK embedder over Wayland.
 Do not use `flutter-pi` (exclusive DRM/GBM) or `sony/flutter-embedded-linux`.
 

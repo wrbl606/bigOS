@@ -1,5 +1,9 @@
 # bigOS — Coding Agent Context & Fork Blueprint
 
+> **Current milestone:** Audio Player OS (Level 1) — see
+> [`docs/MILESTONE_AUDIO_PLAYER.md`](docs/MILESTONE_AUDIO_PLAYER.md) for the
+> active scope, broker wiring, Flutter SDK plugin layout and exit gates.
+
 ## 1. Mission & Incremental Scope
 Fork `Zerone-Laboratories/ztOS` (keeping `ztos-ial` separate) into **bigOS**, a security-first, minimal phone OS targeting Galaxy S9 (`starlte`, Exynos 9810, mainline Linux 7.1) with multi-device portability.
 Build in strict levels—never add later-level features until earlier security gates pass:
