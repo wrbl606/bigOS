@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class PhoshDefaultSessionTests(unittest.TestCase):
     def test_phosh_packages_are_default_and_ztmetro_is_not_installed(self):
         build = (ROOT / "installer/ztos_installer/build.py").read_text()
-        self.assertIn('paths = [OS / "packages" / "common", OS / "packages" / "phosh"]', build)
+        self.assertIn('OS / "packages" / "phosh-apps"', build)
         self.assertIn('make -j"$(nproc)" install-system', build)
         self.assertNotIn("make -j\"$(nproc)\" && make install", build)
         self.assertIn("Phosh is the shell", build)
@@ -18,6 +18,16 @@ class PhoshDefaultSessionTests(unittest.TestCase):
         for name in ("phosh", "phoc", "phosh-mobile-settings", "stevia",
                      "xdg-desktop-portal-phosh", "gnome-session"):
             self.assertIn(name, phosh_pkgs)
+        apps = (ROOT / "os/packages/phosh-apps").read_text()
+        for name in ("gnome-text-editor", "gnome-console", "gnome-calculator",
+                     "gnome-clocks", "gnome-calendar", "gnome-weather",
+                     "gnome-maps", "gnome-music", "loupe", "gnome-system-monitor"):
+            self.assertIn(name, apps)
+        for hidden in ("cmake-gui.desktop", "qv4l2.desktop", "qvidcap.desktop",
+                       "lstopo.desktop", "vim.desktop",
+                       "org.freedesktop.IBus.Setup.desktop"):
+            text = (ROOT / "rootfs/overlay/usr/local/share/applications" / hidden).read_text()
+            self.assertIn("NoDisplay=true", text)
         # Both greetd templates start Phosh, not ztmetro-session.
         for path in (
             "rootfs/overlay/usr/lib/ztos/user-templates/etc/greetd/config.toml",

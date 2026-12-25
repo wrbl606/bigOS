@@ -155,7 +155,8 @@ def gsi_version() -> str:
 
 def packages(target: str, profile: str = "prod") -> list:
     names = []
-    paths = [OS / "packages" / "common", OS / "packages" / "phosh"]
+    paths = [OS / "packages" / "common", OS / "packages" / "phosh",
+             OS / "packages" / "phosh-apps"]
     if target in DEVICES:
         paths.append(ROOT / "devices" / DEVICES[target] / "packages.txt")
     for path in paths:

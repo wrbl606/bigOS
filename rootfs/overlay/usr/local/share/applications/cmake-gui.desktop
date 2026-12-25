@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=CMake
+Exec=cmake-gui %f
+NoDisplay=true
+Terminal=false
