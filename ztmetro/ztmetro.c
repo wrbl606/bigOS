@@ -7584,6 +7584,68 @@ static int read_battery(void) {
 	return found;
 }
 
+/* "Suspend Wi-Fi on sleep" switches NetworkManager's radio off, which it
+ * remembers across boots. A reboot while the screen was dark then booted with
+ * Wi-Fi still off, and the in-memory flag that would have restored it was
+ * gone. Keep the suspend in the user's persistent state so the next shell
+ * start or screen-on puts the radio back. */
+static bool wifi_sleep_marker(char *path, size_t size) {
+	const char *state = getenv("XDG_STATE_HOME");
+	const char *home = getenv("HOME");
+	if (state && *state) {
+		snprintf(path, size, "%s/bigos/wifi-suspended", state);
+		return true;
+	}
+	if (home && *home) {
+		snprintf(path, size, "%s/.local/state/bigos/wifi-suspended", home);
+		return true;
+	}
+	path[0] = 0;
+	return false;
+}
+
+static void wifi_mark_suspended(void) {
+	char path[520], dir[520];
+	if (!wifi_sleep_marker(path, sizeof(path))) {
+		return;
+	}
+	snprintf(dir, sizeof(dir), "%s", path);
+	char *slash = strrchr(dir, '/');
+	if (slash) {
+		*slash = 0;
+		mkdir(dir, 0700);
+	}
+	int fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+	if (fd >= 0) {
+		close(fd);
+	} else {
+		wlr_log(WLR_ERROR, "wifi: cannot write %s: %s", path, strerror(errno));
+	}
+}
+
+static void wifi_restore_radio(struct zt_server *server, bool forced) {
+	if (g_nested) {
+		return;
+	}
+	char path[520];
+	bool marked = wifi_sleep_marker(path, sizeof(path)) && access(path, F_OK) == 0;
+	if (!marked && !forced) {
+		return;
+	}
+	if (marked) {
+		/* Clear the marker only once nmcli accepts the switch; if
+		 * NetworkManager is not up yet, net_tick retries. */
+		char command[700];
+		snprintf(command, sizeof(command), "nmcli radio wifi on && rm -f -- '%s'", path);
+		run_detached("/bin/sh", "-c", command, NULL);
+		wlr_log(WLR_INFO, "wifi: restoring the radio suspended by sleep");
+	} else {
+		run_detached("nmcli", "radio", "wifi", "on");
+	}
+	server->wifi_suspended_by_sleep = false;
+	server->wifi_read_ms = 0;
+}
+
 static bool wifi_up(void) {
 	DIR *dir = opendir("/sys/class/net");
 	struct dirent *entry;
@@ -8948,6 +9010,7 @@ static int net_tick(void *data) {
 	if (!server->screen_on || server->width == 0) {
 		return 0;	/* started again when the screen comes on */
 	}
+	wifi_restore_radio(server, false);	/* retry a restore that raced NM */
 	/* the interface in use: Wi-Fi if it is up, else the mobile one */
 	char path[320], name[64] = "rmnet0";
 	if (wifi_bars(server) >= 0) {
@@ -15456,17 +15519,14 @@ static void screen_set(struct zt_server *server, bool on) {
 		pin_file_pages();	/* (what Start and its libraries use, kept through the idle) */
 		if (server->wifi_suspend && wifi_up()) {
 			server->wifi_suspended_by_sleep = true;
+			wifi_mark_suspended();
 			run_detached("nmcli", "radio", "wifi", "off");
 			server->wifi_bars = -1;
 			server->wifi_read_ms = now_ms();
 		}
 	}
 	if (on) {
-		if (server->wifi_suspended_by_sleep) {
-			server->wifi_suspended_by_sleep = false;
-			run_detached("nmcli", "radio", "wifi", "on");
-			server->wifi_read_ms = 0;
-		}
+		wifi_restore_radio(server, server->wifi_suspended_by_sleep);
 		server->idle_armed_ms = 0;
 		wl_event_source_timer_update(server->net_timer, 1000);
 		draw_status(server);	/* the clock moved on while it slept */
@@ -24396,6 +24456,7 @@ static void server_new_output(struct wl_listener *listener, void *data) {
 	server->lock_y = (float)-server->height;
 
 	server->screen_on = true;
+	wifi_restore_radio(server, false);	/* a radio suspended before reboot */
 	damage(server);
 
 	wd_init(server);	/* Waydroid's state, for the Android apps' badges */

@@ -186,6 +186,13 @@ class ProvisioningSourceTests(unittest.TestCase):
         self.assertNotIn("%wheel", rule)
         self.assertNotIn("NOPASSWD", rule)
 
+    def test_wifi_suspend_is_restored_after_reboot(self):
+        src = (ROOT / "ztmetro/ztmetro.c").read_text()
+        self.assertIn("wifi-suspended", src)
+        self.assertIn("wifi_mark_suspended();", src)
+        self.assertIn("wifi_restore_radio(server, server->wifi_suspended_by_sleep);", src)
+        self.assertIn("wifi_restore_radio(server, false);", src)
+
     def test_sound_engine_enabled_for_shell_user_and_idle_module_fixed(self):
         src = (ROOT / "installer/ztos_installer/build.py").read_text()
         self.assertIn('for unit in bigos-mediad ztos-soundd; do', src)
