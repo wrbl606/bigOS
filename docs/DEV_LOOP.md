@@ -74,3 +74,12 @@ The phone's gadget brings up `usb0` at `172.16.42.1/24`; give the host side
 No image reflash is needed to iterate on ztmetro binaries or configs; use
 `scp`/`phone-ssh.sh --root` for ad-hoc files and `phone-diag.sh` to inspect
 failed units, modules, LEDs, power supplies and boot logs quickly.
+
+To enter TWRP from SSH (once dev sudo works) without the key combo:
+
+```sh
+./scripts/dev/phone-reboot-twrp.sh
+```
+
+It uses `systemctl reboot --reboot-argument=recovery`, which the kernel's
+`syscon-reboot-mode` writes to INFORM3 so the bootloader starts TWRP.
