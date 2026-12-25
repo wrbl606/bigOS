@@ -142,6 +142,12 @@ class ProvisioningSourceTests(unittest.TestCase):
             self.assertNotIn("sudo", line)
             self.assertNotIn("docker", line)
 
+    def test_hwguard_does_not_create_modules_load_cycle(self):
+        unit = (ROOT / "rootfs/overlay/etc/systemd/system/bigos-hwguard.service").read_text()
+        self.assertNotIn("Before=systemd-modules-load.service", unit)
+        hold = (ROOT / "devices/samsung-starlte/overlay/etc/systemd/system/zboot-charge-hold.service").read_text()
+        self.assertIn("After=systemd-modules-load.service", hold)
+
     def test_initramfs_telnet_gated_by_dev_profile(self):
         text = (ROOT / "initramfs/init").read_text()
         self.assertIn("PROFILE=prod", text)

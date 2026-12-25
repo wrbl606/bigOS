@@ -1,7 +1,10 @@
 [Unit]
 Description=bigOS declarative crash-loop guard (driver-guards.toml)
 After=local-fs.target
-Before=systemd-modules-load.service
+# Do not order this before systemd-modules-load.service: hwguard is a normal
+# service after basic.target, and Before=modules-load created an ordering cycle
+# that made systemd drop modules-load entirely (so zrn-flash/zrn-score never
+# loaded) and drop zboot-charge-hold as well.
 ConditionPathExists=/vendor/ztos/device.toml
 
 [Service]
