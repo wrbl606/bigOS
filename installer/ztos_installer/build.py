@@ -474,10 +474,12 @@ KEYPROV=false
 if [ -n "$ADMIN_KEY" ]; then
 	KEYPROV=true
 	AHOME=$(ch getent passwd "$ADMIN_USER" | cut -d: -f6)
-	install -d -m 700 -o "$ADMIN_USER" -g "$ADMIN_USER" "$R$AHOME/.ssh"
+	AUID=$(ch id -u "$ADMIN_USER")
+	AGID=$(ch id -g "$ADMIN_USER")
+	install -d -m 700 -o "$AUID" -g "$AGID" "$R$AHOME/.ssh"
 	printf '%s\n' "$ADMIN_KEY" > "$R$AHOME/.ssh/authorized_keys"
 	chmod 600 "$R$AHOME/.ssh/authorized_keys"
-	chown "$ADMIN_USER:$ADMIN_USER" "$R$AHOME/.ssh/authorized_keys"
+	chown "$AUID:$AGID" "$R$AHOME/.ssh/authorized_keys"
 	install -Dm644 /dev/stdin "$R/etc/ssh/sshd_config.d/20-bigos-allow.conf" <<SSHALLOW
 AllowUsers $ADMIN_USER
 SSHALLOW

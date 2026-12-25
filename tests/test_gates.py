@@ -156,6 +156,11 @@ class ProvisioningSourceTests(unittest.TestCase):
         self.assertIn('$ADMIN_USER ALL=(ALL:ALL) NOPASSWD: ALL', src)
         self.assertIn('$ADMIN_USER ALL=(ALL:ALL) ALL', src)
         self.assertIn("authorized_keys", src)  # cleanup + explicit admin provisioning only
+        # Host install/chown must use numeric IDs resolved inside the image;
+        # the build host has no 'admin' user.
+        self.assertIn('AUID=$(ch id -u "$ADMIN_USER")', src)
+        self.assertIn('install -d -m 700 -o "$AUID" -g "$AGID"', src)
+        self.assertIn('chown "$AUID:$AGID"', src)
         self.assertIn("PROFILE", src)
         self.assertIn("sshd", src)
         self.assertIn("usermod", src) if False else None
