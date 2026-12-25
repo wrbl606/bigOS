@@ -1,14 +1,13 @@
-# ztOS: straight into the ztMETRO session as the phone's user (there is no
-# keyboard to log in with; the screen lock is ztMETRO's own).
-# Dev images also install the experimental Phosh session; switch with
-# `zboot-session phosh` (see docs/PHOSH.md); the default stays ztMETRO.
+# bigOS: straight into the Phosh session as the phone's user (there is no
+# keyboard to log in with; the Phosh lock screen authenticates through
+# pam_zrnpasscode against the bigOS passcode vault).
 [terminal]
 vt = 1
 
 [initial_session]
-command = "/usr/local/bin/ztmetro-session"
+command = "/usr/local/bin/bigos-phosh-session"
 user = "@USER@"
 
 [default_session]
-command = "/usr/local/bin/ztmetro-session"
+command = "/usr/local/bin/bigos-phosh-session"
 user = "@USER@"

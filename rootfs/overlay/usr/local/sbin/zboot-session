@@ -1,7 +1,6 @@
 #!/bin/sh
-# Pick which session greetd starts: zboot-session [ztmetro|phosh]
-# No argument prints the current greetd command. ztMETRO is the default; the
-# Phosh session is dev-only (docs/PHOSH.md).
+# Phosh is bigOS's session. No argument prints the greetd command; `phosh`
+# restarts cleanly into it.
 set -e
 . /usr/lib/ztos/user.sh
 case "${1:-}" in
@@ -9,18 +8,11 @@ case "${1:-}" in
 	grep -m1 '^command' /etc/greetd/config.toml
 	exit 0
 	;;
-ztmetro)
-	CMD=/usr/local/bin/ztmetro-session
-	;;
 phosh)
-	if [ "$(cat /etc/bigos/profile 2>/dev/null || true)" != dev ]; then
-		echo "zboot-session: the Phosh session is dev-only (profile is not dev)" >&2
-		exit 1
-	fi
 	CMD=/usr/local/bin/bigos-phosh-session
 	;;
 *)
-	echo "usage: zboot-session [ztmetro|phosh]" >&2
+	echo "usage: zboot-session [phosh]" >&2
 	exit 2
 	;;
 esac

@@ -61,8 +61,8 @@ def gate_device() -> list[str]:
         errors.append("starlte graphics-quirks.env missing PAN_MAX_AFBC_PACKING_RATIO=0")
     if quirks.get("PAN_MESA_DEBUG") == "noafbc":
         errors.append("starlte graphics-quirks.env must not disable AFBC with PAN_MESA_DEBUG=noafbc")
-    if quirks.get("BIGOS_FLUTTER_BUFFER_SCALE") != "2":
-        errors.append("starlte graphics-quirks.env missing BIGOS_FLUTTER_BUFFER_SCALE=2")
+    if "BIGOS_FLUTTER_BUFFER_SCALE" in quirks:
+        errors.append("starlte BIGOS_FLUTTER_BUFFER_SCALE is disabled under Phoc")
     if quirks.get("BIGOS_FLUTTER_SEPARATE_UI_THREAD") != "1":
         errors.append("starlte graphics-quirks.env missing BIGOS_FLUTTER_SEPARATE_UI_THREAD=1")
     guards = device.load_driver_guards(starlte)

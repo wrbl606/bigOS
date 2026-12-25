@@ -32,7 +32,7 @@ xdg-desktop-portal
 xdg-desktop-portal-gtk
 xdg-desktop-portal-wlr
 
-# the session: greetd starts ztMETRO, the only shell ztOS has
+# the session: greetd starts Phosh on Phoc (the shell packages are in os/packages/phosh)
 greetd
 mesa
 wlroots0.20

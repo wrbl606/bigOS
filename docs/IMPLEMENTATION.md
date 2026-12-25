@@ -27,8 +27,8 @@
   disabled + masked (`/etc/systemd/system/sshd.service -> /dev/null`) in prod.
 - `bigos-firstboot.service` orders before `greetd.service` and completes only
   after the passcode vault is set via `zrn-passcode` (stdin only), writing
-  `/var/lib/bigos/provisioned`. Qt-preload/zygote removal means ztMETRO's
-  existing lock screen starts locked whenever the passcode vault is enabled.
+  `/var/lib/bigos/provisioned`. Phosh's lockscreen authenticates against the
+  passcode vault through `pam_zrnpasscode` and starts locked.
 - Polkit rules are action-specific and shell-user scoped; no wheel bypass.
 - `initramfs/init` defaults to `prod`; USB NCM/ACM and unauthenticated telnet
   port 23 are armed only with `bigos.profile=dev`/`zboot.profile=dev`.
@@ -47,7 +47,7 @@
 - Mandatory bwrap wrapper: `--unshare-all`, `--cap-drop ALL`,
   `--disable-userns`, `--die-with-parent`, `--new-session`, scrubbed env,
   RO `/usr` + app bundle, private tmpfs `/tmp`, own state at `/data`, no host
-  `$HOME`, no `/run/user/*/ztmetro.ctl`; no network unless `network.client`.
+  `$HOME`, no shell control pipes; no network unless `network.client`.
 - Mandatory baseline seccomp-BPF (`bigos/seccomp.py`) blocks kernel keyrings
   (`add_key`/`request_key`/`keyctl`), `unshare`/`setns`, `clone(CLONE_NEWUSER)`
   (clone3 returns ENOSYS to force filtered clone), mounting, ptrace, bpf,
@@ -62,9 +62,10 @@
   ScreenCast/RemoteDesktop/InputCapture; `bigos portal-revoke` calls
   `org.freedesktop.portal.Documents.RevokePermissions(ays)` directly for live
   revocation.
-- `ztmetro` security-context tagging is documented in `bigos/sandbox.py`
-  (`BIGOS_SECURITY_CONTEXT=bigos-app:<id>`); enforcement hook lands in
-  ztMETRO/wlroots client protocol review before production app launch.
+- Wayland security-context tagging is documented in `bigos/sandbox.py`
+  (`BIGOS_SECURITY_CONTEXT=bigos-app:<id>`); the retired ztMETRO tree carried
+  the original hook notes, and Phoc needs an equivalent patch/proxy if global
+  filtering is required.
 
 ## Phase 3 — Media & Flutter (Level 1)
 - `bigos-mediad` runs as the trusted shell user, exposes a host-only
@@ -83,10 +84,10 @@
 - Flutter integration uses the official Flutter Linux GTK embedder over
   Wayland (no `flutter-pi` / `flutter-embedded-linux`); the UI process is
   separate from the headless worker.
-- A parallel, dev-only Phoc + Phosh session is scaffolded for migration off
-  ztMETRO (`docs/PHOSH.md`, `os/packages/phosh`, `bigos-phosh-session`,
-  `zboot-session phosh`). ztMETRO stays the default and prod images do not
-  carry the Phosh packages.
+- Phosh on Phoc is the default session (`docs/PHOSH.md`,
+  `os/packages/phosh`, `bigos-phosh-session`); ztMETRO shell and Metro-only
+  apps are cut from images. Lock screen PAM authentication uses
+  `pam_zrnpasscode.so` against the zrn-passcoded vault.
 
 ## Track B — Device generalization (starlte)
 - `devices/samsung-starlte/device.toml` encodes display modes

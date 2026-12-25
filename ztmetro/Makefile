@@ -87,6 +87,11 @@ keyring/zrn-keyring: keyring/zrn-keyring.c
 passcoded/zrn-passcode: passcoded/zrn-passcode.c passcoded/passcode-proto.h
 	$(CC) $(CFLAGS) $(WARN) -o $@ passcoded/zrn-passcode.c
 
+# PAM bridge for Phosh's lockscreen (chroot build has the pam headers from
+# the phosh package's dependencies).
+passcoded/pam_zrnpasscode.so: passcoded/pam_zrnpasscode.c passcoded/passcode-proto.h
+	$(CC) $(CFLAGS) $(WARN) -shared -fPIC -o $@ passcoded/pam_zrnpasscode.c -lpam
+
 settings/ztsettings: settings/ztsettings.c settings/boostpage.h settings/passcodepage.h settings/wallget.h core/json.c core/json.h passcoded/passcode-proto.h VERSION $(CORE_DEPS)
 	$(APP_BUILD) $(VERSION_FLAGS) -o $@ settings/ztsettings.c core/json.c $(CORE) $(APP_LIBS) -lz
 
@@ -196,7 +201,6 @@ check-arch: all
 install: check-arch
 	install -Dm755 demoloop/ztos-demoloop /usr/local/bin/ztos-demoloop
 	install -Dm644 demoloop/ztos-demoloop.service /usr/lib/systemd/user/ztos-demoloop.service
-	install -Dm755 auth/ztos-polkit-agent /usr/local/bin/ztos-polkit-agent
 	install -Dm755 sounds/ztos-sounds /usr/local/bin/ztos-sounds
 	install -Dm755 ztmetro /usr/local/bin/ztmetro
 	install -Dm755 ztmetro-session /usr/local/bin/ztmetro-session
@@ -246,6 +250,46 @@ install: check-arch
 	install -Dm644 coru/components /etc/ztoscoru/components
 	install -Dm644 coru/ztoscoru.service /etc/systemd/system/ztoscoru.service
 
+# bigOS system services and hardware glue retained after retiring ztMETRO.
+# The compositor/shell (ztmetro, ztmetro-session), ztMETRO-only apps and the
+# ztmetro.ctl shell helpers are intentionally not installed.
+SYSTEM = perfd/zrnperfd touchkeyd/ztos-touchkeyd \
+	sensord/ztoscsf-sensord modemd/ztoscorenetworkingd coru/ztoscoru \
+	splash/ztos-splash pinpad/ztos-pinpad passcoded/zrn-passcoded \
+	passcoded/zrn-passcode passcoded/pam_zrnpasscode.so keyring/zrn-keyring
+system: $(SYSTEM)
+
+check-arch-system: system
+	@bad=0; for f in $(SYSTEM); do \
+		[ "$$(od -An -tc -j1 -N3 $$f 2>/dev/null | tr -d ' ')" = ELF ] || continue; \
+		m=$$(od -An -tx1 -j18 -N2 $$f | tr -d ' \n'); \
+		if [ "$$m" != "$(HOST_ELF)" ]; then echo "$$f: built for another machine; run make clean"; bad=1; fi; \
+	done; exit $$bad
+
+install-system: check-arch-system
+	install -Dm755 splash/ztos-splash /usr/local/bin/ztos-splash
+	install -Dm755 pinpad/ztos-pinpad /usr/local/bin/ztos-pinpad
+	install -Dm755 perfd/zrnperfd /usr/local/sbin/zrnperfd
+	install -Dm644 perfd/zrnperfd.service /etc/systemd/system/zrnperfd.service
+	install -Dm755 passcoded/zrn-passcoded /usr/local/sbin/zrn-passcoded
+	install -Dm755 passcoded/zrn-passcode /usr/local/sbin/zrn-passcode
+	install -Dm644 passcoded/zrn-passcoded.service /etc/systemd/system/zrn-passcoded.service
+	install -Dm644 passcoded/README.md /usr/local/share/doc/ztos/zrn-passcode.md
+	install -Dm755 passcoded/pam_zrnpasscode.so /usr/lib/security/pam_zrnpasscode.so
+	install -Dm755 keyring/zrn-keyring /usr/local/bin/zrn-keyring
+	install -Dm644 keyring/org.gnome.keyring.SystemPrompter.service /usr/local/share/dbus-1/services/org.gnome.keyring.SystemPrompter.service
+	install -Dm644 keyring/org.gnome.keyring.PrivatePrompter.service /usr/local/share/dbus-1/services/org.gnome.keyring.PrivatePrompter.service
+	install -Dm755 touchkeyd/ztos-touchkeyd /usr/local/sbin/ztos-touchkeyd
+	install -Dm644 touchkeyd/ztos-touchkeyd.service /etc/systemd/system/ztos-touchkeyd.service
+	install -Dm755 sensord/ztoscsf-sensord /usr/local/sbin/ztoscsf-sensord
+	install -Dm644 sensord/ztoscsf-sensord.service /etc/systemd/system/ztoscsf-sensord.service
+	install -Dm755 modemd/ztoscorenetworkingd /usr/local/sbin/ztoscorenetworkingd
+	install -Dm644 modemd/ztoscorenetworking-modem.service /etc/systemd/system/ztoscorenetworking-modem.service
+	install -Dm644 modemd/ztoscorenetworking.service /etc/systemd/system/ztoscorenetworking.service
+	install -Dm755 coru/ztoscoru /usr/local/sbin/ztoscoru
+	install -Dm644 coru/components /etc/ztoscoru/components
+	install -Dm644 coru/ztoscoru.service /etc/systemd/system/ztoscoru.service
+
 # A desktop or tablet (x86-64, no S9 hardware): the shell and what its session
 # needs, none of the phone's daemons (zrnperfd, modemd, sensord, touchkeyd,
 # the splash); a landscape panel is laid on its side (config `panel_turn`) and
@@ -265,12 +309,12 @@ install-desktop: $(DESKTOP)
 	fc-cache -f >/dev/null 2>&1 || true
 
 clean:
-	rm -f sound/ztsound osial/ztosial auth/ztos-polkit-agent sounds/ztos-sounds ztmetro apps/ztapps xdg-shell-protocol.h settings/ztsettings devices/ztdevices power/ztpower perfd/zrnperfd passcoded/zrn-passcoded passcoded/zrn-passcode touchkeyd/ztos-touchkeyd sensord/ztoscsf-sensord modemd/ztoscorenetworkingd coru/ztoscoru notifyd/ztnotifyd splash/ztos-splash pinpad/ztos-pinpad \
+	rm -f sound/ztsound osial/ztosial auth/ztos-polkit-agent sounds/ztos-sounds ztmetro apps/ztapps xdg-shell-protocol.h settings/ztsettings devices/ztdevices power/ztpower perfd/zrnperfd passcoded/zrn-passcoded passcoded/zrn-passcode passcoded/pam_zrnpasscode.so touchkeyd/ztos-touchkeyd sensord/ztoscsf-sensord modemd/ztoscorenetworkingd coru/ztoscoru notifyd/ztnotifyd splash/ztos-splash pinpad/ztos-pinpad \
 		files/ztfiles camera/ztcamera zroovmusic/ztzroovmusic core/viewporter-protocol.c core/viewporter-client-protocol.h \
 		core/xdg-shell-client-protocol.h core/xdg-shell-protocol.c
 
 # Uses a private Wayland seat; does not touch the running compositor or display.
-.PHONY: check-arch check-keyboard desktop install-desktop
+.PHONY: check-arch check-arch-system check-keyboard desktop install-desktop install-system system
 check-keyboard: xdg-shell-protocol.h
 	$(CC) -O0 -g $(WARN) -DWLR_USE_UNSTABLE -I. $(shell pkg-config --cflags $(PKGS)) \
 		-o /tmp/ztmetro-keyboard-test tests/keyboard-trackpad.c $(shell pkg-config --libs $(PKGS)) -lm

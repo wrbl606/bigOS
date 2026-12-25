@@ -47,7 +47,7 @@ class DeviceContractTests(unittest.TestCase):
         self.assertNotIn("PAN_MESA_DEBUG", quirks)
         self.assertEqual(quirks["PAN_MAX_AFBC_PACKING_RATIO"], "0")
         self.assertEqual(quirks["BIGOS_FLUTTER_IMPELLER"], "0")
-        self.assertEqual(quirks["BIGOS_FLUTTER_BUFFER_SCALE"], "2")
+        self.assertNotIn("BIGOS_FLUTTER_BUFFER_SCALE", quirks)
         self.assertEqual(quirks["BIGOS_FLUTTER_SEPARATE_UI_THREAD"], "1")
         patches = device.kernel_patch_queue(dev)
         self.assertIn("kernel/patch-decon-flip.py", patches)

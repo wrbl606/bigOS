@@ -22,7 +22,11 @@ if [ "$n" -ge 5 ]; then
 else
 	msg="This service has crashed and being auto-restarted"
 fi
-for ctl in /run/user/*/ztmetro.ctl; do
-	[ -p "$ctl" ] && timeout 2 sh -c 'printf "notify %s|%s\n" "$1" "$2" > "$3"' _ "$unit" "$msg" "$ctl" 2>/dev/null
+for bus in /run/user/*/bus; do
+	[ -S "$bus" ] || continue
+	uid=${bus#/run/user/}; uid=${uid%/bus}
+	user=$(id -nu "$uid" 2>/dev/null) || continue
+	runtime=${bus%/bus}
+	su -s /bin/sh "$user" -c "XDG_RUNTIME_DIR='$runtime' DBUS_SESSION_BUS_ADDRESS='unix:path=$bus' notify-send -a '$unit' System '$msg'" >/dev/null 2>&1 || true
 done
 exit 0

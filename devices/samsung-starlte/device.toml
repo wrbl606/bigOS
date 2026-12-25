@@ -61,7 +61,8 @@ nits_path = "/var/lib/ztos/panel-bl-nits.txt"
 [graphics]
 # Panfrost/Mali-G72: AFBC repacking corrupts glyph/icon blocks. Keep AFBC on
 # with PAN_MAX_AFBC_PACKING_RATIO=0; full noafbc costs roughly 12x on desktop
-# rendering. Flutter also renders at 2x and on a separate UI thread for 60 fps.
+# rendering. Flutter runs its Dart UI isolate on a separate thread; the 2x
+# scale cap is disabled under Phoc until its orientation issue is fixed.
 # All of this stays in the device env file, never hardcoded in bigos-core.
 quirks_env = "graphics-quirks.env"
 impeller = false

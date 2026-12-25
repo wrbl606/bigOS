@@ -155,11 +155,7 @@ def gsi_version() -> str:
 
 def packages(target: str, profile: str = "prod") -> list:
     names = []
-    paths = [OS / "packages" / "common"]
-    # Experimental Phosh session packages stay out of prod images
-    # (docs/PHOSH.md). Dev images carry both sessions; ztMETRO stays default.
-    if profile == "dev":
-        paths.append(OS / "packages" / "phosh")
+    paths = [OS / "packages" / "common", OS / "packages" / "phosh"]
     if target in DEVICES:
         paths.append(ROOT / "devices" / DEVICES[target] / "packages.txt")
     for path in paths:
@@ -369,14 +365,8 @@ while read -r fname fmin; do
 done < "$FLOORFILE"
 rm -f "$FLOORFILE"
 
-if [ "$PROFILE" = dev ]; then
-	step "removing the other desktops (dev keeps the parallel Phosh session)"
-	OTHER_DESKTOPS="sddm gdm lightdm hyprland plasma-workspace kwin weston sway"
-else
-	step "removing the other desktops (ztMETRO is the only shell)"
-	OTHER_DESKTOPS="sddm gdm lightdm hyprland plasma-workspace kwin phosh phoc gnome-shell weston sway"
-fi
-for p in $OTHER_DESKTOPS; do
+step "removing the other desktops (Phosh is the shell)"
+for p in sddm gdm lightdm hyprland plasma-workspace kwin weston sway; do
 	ch pacman -Qq "$p" > /dev/null 2>&1 && ch $P -Rns "$p" || true
 done
 
@@ -388,11 +378,11 @@ sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$GSIVERSION\"/" "$R/usr/src/zto
 ch sh -c 'cd /usr/src/ztos-ial && make clean >/dev/null 2>&1; make && make install PREFIX=/usr'
 rm -rf "$R/usr/src/ztos-ial"
 
-step "building ztMETRO (single-file wlroots 0.20 compositor)"
+step "building bigOS system services (ztMETRO shell retired)"
 rm -rf "$R/usr/src/ztmetro"; mkdir -p "$R/usr/src"
 cpin "$SRC/ztmetro" "$R/usr/src/ztmetro"
 rm -rf "$R/usr/src/ztmetro/ref"
-ch sh -c 'cd /usr/src/ztmetro && make clean >/dev/null 2>&1; make -j"$(nproc)" && make install'
+ch sh -c 'cd /usr/src/ztmetro && make clean >/dev/null 2>&1; make -j"$(nproc)" install-system'
 ch sh -c 'cd /usr/src/ztmetro && make install-browser'
 ch sh -c 'cd /usr/src/ztmetro && make clean >/dev/null 2>&1' || true
 # Sources are build-only; keep them out of shipped images.

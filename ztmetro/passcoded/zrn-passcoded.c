@@ -66,8 +66,8 @@ static int argon_kb = 65536, argon_iter = 4, argon_threads = 4;
 
 static char dir[256] = "/var/lib/zrn-passcode";
 static char sock_path[108] = PC_SOCKET;
-static char allow_exe[8][256] = { "/usr/local/bin/ztmetro", "/usr/local/bin/ztsettings" };
-static int n_allow = 2;
+static char allow_exe[8][256] = { "/usr/lib/phosh/phosh" };
+static int n_allow = 1;
 
 static void logf_(const char *fmt, ...)
 {

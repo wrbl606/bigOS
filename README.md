@@ -384,12 +384,9 @@ A 64-hex PSK from the old `wpa_supplicant` file can be reused as
 `wifi-sec.psk`, so the password need not be typed again. `zboot-wifi` is the
 path for an image without a desktop.
 
-The default target is `graphical.target`; `zboot-session [ztmetro|phosh]`
-picks what greetd starts and restarts the session cleanly. ztMETRO remains
-the default; on dev images `zboot-session phosh` starts the experimental
-parallel Phosh session (see [docs/PHOSH.md](docs/PHOSH.md)). Two things greetd
-needs for that, both set on the phone by hand (greetd is not part of the
-image build):
+The default target is `graphical.target`; Phosh is the default session (see [docs/PHOSH.md](docs/PHOSH.md)). Two
+things greetd needs for that, both set on the phone by hand (greetd is not part
+of the image build):
 
 * `/etc/pam.d/greetd` carries `session optional pam_systemd.so type=wayland`
   before the `system-local-login` include. Without it the logind session is
@@ -398,210 +395,21 @@ image build):
   restart runs `[initial_session]` (a `user` class session) again rather than
   `[default_session]` (a `greeter` class one).
 
-## ztMETRO
+## Phosh session
 
-`ztmetro/` is our own compositor and shell: one C file on wlroots 0.20, in the
-manner of Windows Phone 8.1. Start, the status bar, the nav bar and the
-on-screen keyboard are drawn by the compositor itself; one app at a time fills
-the space between the bars.
+`ztmetro/` was the original wlroots 0.20 compositor and Metro shell. It is
+retired: images no longer build, install or start `ztmetro`/`ztmetro-session`.
+The directory now only carries the hardware and system services that still
+live there (`zrn-passcoded`, `zrnperfd`, sensors, modem, COR-U, splash, pinpad,
+keyring and the PAM bridge).
 
-    scripts/ztmetro-push.sh --start     # copy to the phone, build there, switch to it
-    zboot-session ztmetro               # on the phone, as root
-
-| Gesture | Does |
-|---|---|
-| tap a tile | launch the app, or return to it if it is running |
-| drag on Start | scroll the tiles |
-| nav bar: back | Escape to the app; long press: the next running app |
-| nav bar: Start (the Arch logo) | back to Start; the app keeps running |
-| nav bar: search | show or hide the keyboard, until search exists |
-| left edge, swipe right | close the app |
-
-**Rendering** is its own OpenGL ES 2 quad renderer on the context wlroots
-creates: every tile, bar, key sheet and app surface is a textured quad with a
-4x4 model matrix under one perspective projection, drawn straight into the
-output's swapchain buffer. Frames are rendered only while something is damaged
-or animating (0 % CPU idle, about 90 MB). On top of it: tiles lean toward the
-finger, Start swings away round the left edge on launch (staggered, the tapped
-tile last) and the app swings in, the reverse on the way back, and the
-keyboard slides.
-
-**Keyboard**: Windows Phone layout, an Esc / Tab / Ctrl / Alt / arrows row for
-terminals (by `app_id`), a symbols page. Keys are real key presses from a
-virtual `wlr_keyboard`, so terminals work; `text-input-v3` shows and hides it
-for apps that ask.
-
-**Action centre**: pulled down from the status bar, it covers everything above
-the nav bar: the status row with the charge and the date under it, eight quick
-actions four across (each its own quad, leaning under the finger like a tile),
-CLEAR ALL and COLLAPSE, the notifications, and a bar in the accent colour to
-push it back up by. Its contents do not travel: they sit at the top and the
-bar comes down under the finger uncovering them, while what is behind goes
-dim. It is only redrawn when a toggle changes. Wi-Fi and airplane mode go through `nmcli`; rotation lock,
-flashlight, location and brightness only keep their state, as the kernel has
-nothing behind them yet, and there is no notification service.
-
-**Motion** is timed off a 30 fps recording of a Lumia (`build/ref-video/`).
-Start leaves in 340 ms, the tiles furthest from the top left first and the
-tapped one alone at the end, each easing in and out, then 80 ms of black. ztMETRO's own apps (`app_id` starting
-`zt`) are told when the tile was tapped (`ZTMETRO_LAUNCH_MS`) and bring their
-own entrance; anything else swings in whole.
-
-**Apps wider than the screen**: Firefox will not go narrower than about 450
-points. A window that comes out wider than the 360 it was asked for is drawn
-smaller to fit, asked to be taller by as much, and touches are mapped back.
-
-**ZrnMetroCore** (`ztmetro/core/`): the window, frame clock, scrolling, page
-turns, loading dots and widgets that ztMETRO's own apps share. An app gives it
-a function that draws a page (`zmc_header`, `zmc_entry`, `zmc_switch`,
-`zmc_slider`, `zmc_field`, `zmc_choice`) and callbacks for taps, sliders, back
-and "this page has arrived"; `zmc_watch_fd` and `zmc_every` put its own file
-descriptors and one timer in the main loop, `zmc_busy` runs the dots. The
-header file opens with a whole app in a dozen lines. `ztsettings` and
-`zrndevtest` are built on it.
-
-**ZrnDevTest** (`ztmetro/devtest/`, tile `</>`): system state, the readings
-the kernel exposes refreshed each second while that page is open, the systemd
-journal, kernel log and shell log as they are written, and a list of what
-hardware this kernel drives and what it does not.
-
-**zrnperfd** (`ztmetro/perfd/`, `zrnperfd.service`): a minimal take on the
-laptop's daemon. Root, asleep in `read()` on `/run/zrnperfd.ctl`; lines
-`profile powersave|balanced|performance`, `deepsleep on|off`,
-`screen off|on`. State in `/run/zrnperfd.status`. Set from Settings >
-performance; the shell tells it when the screen goes off and on. Screen off
-holds both clusters and the GPU at their lowest operating points (measured:
-350 MHz, 400 MHz, 260 MHz). **Never take a core offline on this kernel: it
-cannot be brought back without a reboot** (`CPUn: failed to come online`).
-
-**Settings**: Wi-Fi is asked of NetworkManager in the background with the
-loading dots running; new pages *performance* and *developer tests* (demo
-tiles on Start, slow motion x5, show touches, lock screen on or off: config
-keys `demo_tiles`, `slow_motion`, `show_touches`, `lock`).
-
-**Sound**: the speakers work, through `snd-zrn-abox` (see `audio/README.md`):
-Samsung's audio DSP firmware started from a loadable module, one ALSA playback
-device, PipeWire on top. Volume is capped below stock because speaker
-protection is not ported. No earpiece, headphones or microphones yet.
-
-**Volume keys** drop a banner with the level out of 30 and set the PipeWire
-sink's volume (`wpctl`).
-
-**Charging**: `zrn-charge` (udev, and once at boot) reads the charger type from
-the MUIC and raises the MAX77705's limits to 1.5 A for a wall charger; the
-kernel driver alone stays at 500 mA. No 9 V fast charge.
-
-**Idle and ambient light**: the shell provides `ext-idle-notify-v1` and
-starts `hypridle` if installed (`~/.config/hypr/hypridle.conf`), which runs
-`~/AutoBrightnessLinux` (third_party/AutoBrightnessLinux, with a ztMETRO
-backend added in `core/ztmetro_backend.py`) on idle and on resume. That
-program now sets brightness and colour temperature through the control pipe
-(`brightness N`, `tone KELVIN`; the shell multiplies every pixel, as there is
-no gamma table). It reads the hub's light sensor through
-`ALS_IIO_ROOT=/run/zrn-sensors` in its `.env`; with no camera OpenTone stays
-off, and `python main.py --set-tone 4000` works by hand.
-
-**App switcher**: hold the Start button (which now reads ZRN). The open apps become a row of cards
-at 0.6 size, the one in front in the middle and older ones to its left. Swipe
-along the row, tap a card to bring it forward, throw one up off the screen to
-close it and end its process; any nav button leaves. Cards carry the app's `app_id`.
-
-**Wi-Fi glyph**: bands light by signal (-60, -72, -82 dBm), read with `iw`
-when the status row is drawn anyway; nothing polls.
-
-**Fonts**: Segoe WP is used when installed (drop the TTFs in
-`/usr/local/share/fonts/` on the phone and run `fc-cache`), Selawik otherwise.
-It is Microsoft's and is not shipped or fetched here.
-
-**Automatic brightness** follows the light sensor behind the phone's sensor
-hub: `zrnsensord` (see [sensors/README.md](sensors/README.md)) turns lux into
-`brightness N` for the shell, with no polling, and stops listening while the
-screen is off. Settings > brightness has the switch.
-
-**Lock screen**: shown at start and whenever the screen comes back on: the
-status row, the time, the day and the date. Push it up a fifth of the screen to
-unlock; a tap makes it hop. There is no PIN.
-
-**Brightness** is done in the shell, as there is no backlight device: a black
-quad over everything, up to 85 % opaque, which on this OLED panel is a dimmer
-screen. The settings slider and the quick action both drive it.
-
-**Key popups**: a letter or symbol key under the finger is drawn again, larger
-and in the accent colour, just above itself.
-
-**Power**: the battery glyph carries a plug while any supply other than the
-battery is online; the kernel's power-supply uevents trigger the redraw. The
-screen sleeps after `timeout` seconds without input (60 by default, 0 for
-never) and the power key sleeps and wakes it.
-
-**Checking the look without touching the screen**: `ztmetro --render DIR` and
-`ztsettings --render PAGE FILE` draw into PNGs with no display at all.
-
-**Settings app**: `ztmetro/settings/ztsettings.c`, a plain Wayland client
-(wl_shm, cairo, pango, touch; no toolkit) in the look of the phone's settings
-hub. Going into an entry, the rows turn away round the left edge top to bottom
-30 ms apart, the tapped one last; the screen is black for 80 ms; the new page's
-rows turn in the same way (half resolution while it moves, about 750 ms in
-all). Going back, both pages turn from the bottom up. The title stays put and
-the list scrolls under it from a cached drawing: it coasts when let go, pulls
-past either end at 0.4 of the finger and springs back. Sliders follow the
-finger. The hub's rows arrive like that at launch and leave like that on close. It writes `~/.config/ztmetro/config` and sends the
-compositor SIGHUP, which re-reads it and redraws on the spot. Back (Escape)
-goes up a page, and quits from the first one. Not built yet: entering a
-password for a new network, brightness (this kernel exposes no backlight
-device), date and time, sound.
-`/etc/polkit-1/rules.d/50-zboot-nm.rules` (set on the phone by hand) lets the
-wheel group manage networks without a password prompt.
-
-**Config**: tiles in `~/.config/ztmetro/tiles` (`size | colour | label | icon |
-command`), or whichever of a built-in list is installed; `accent`, `haptics`,
-`columns` (medium tiles across Start: 2, 3 or 4; default 3) and `scale` in
-`~/.config/ztmetro/config`. Font: Selawik, installed by hand
-under `/usr/local/share/fonts/selawik`. The log of the current run is
-`~/.local/state/ztmetro.log`.
-
-**Testing without a finger**: `$XDG_RUNTIME_DIR/ztmetro.ctl` takes `tap X Y`,
-`down ID X Y`, `move ID X Y`, `up ID` and `state`, in points, through the same
-code path as the touchscreen.
-
-Known:
-
-* **Frame rate: 60 fps since `zboot-full2`.** `s9p-decon` used to report every
-  page flip one refresh late (it waited for the latch, then armed the event
-  for the frame start after it), which capped every compositor at about 28
-  fps: 35 ms per frame with 3 ms of rendering. `kernel/patch-decon-flip.py`
-  sends the event at the latch. Measured after: 17.0 to 19.5 ms per frame over
-  ztMETRO's transitions, with single frames of up to 49 ms still to be chased.
-* The compositor runs Mesa with `PAN_MESA_DEBUG=noafbc`: Panfrost's texture
-  compression drew one tile as streaks. Apps keep their own setting.
-* No haptics: this kernel has no vibrator driver (`no rumble device`).
-* Not there yet: task switcher cards, the app list, continuum, live tiles,
-  the action centre, input-method commit strings and accent popups, a lock
-  screen, screen blanking, XWayland.
-
-### ztOSCoreSensorFramework
-
-`ztmetro/csf/` (`ztoscsf`, `ztoscoresensorframework.service`): the one place
-that knows every piece of hardware support this system brings itself. At boot
-it loads the modules that have no service of their own (the LED, the vibration
-motor) behind a mark in `/var/lib/ztoscsf` (a load that stops the kernel is
-not tried again; `ztoscsf retry NAME`), starts any listed unit that is not
-running, and then watches them all: units through one `systemctl show` every
-20 s, modules in `/sys/module`, session programs in `/proc`, and the kernel
-log for faults. Anything that does not start, stops, or is restarted is sent
-to ztMETRO as a notification (`notify TITLE|TEXT` on its control pipe: a
-banner, and kept in the action centre). The list is
-`/etc/ztoscoresensorframework/components`; `ztoscsf status` prints the state.
-
-### Haptics
-
-`haptics/zrn-haptic.ko` drives the MAX77705 motor as a rumble input device.
-ztMETRO plays four pulses (tick, tap, click, heavy) for six kinds of touch
-(system, nav bar, tiles and lists, sliding and snapping, inside apps,
-keyboard); Settings > haptics has the master switch, strength and a switch
-per kind (`haptics`, `haptic_strength`, `haptic_nav|tiles|slide|apps|keys` in
-the config). Apps ask through ZrnMetroCore's `zmc_haptic()`, which writes
-`haptic KIND [GROUP]` to the shell's pipe.
+The default session is Phosh 0.59 on Phoc, with Stevia as the OSK and the GNOME
+session daemons. The lock screen authenticates against the bigOS passcode
+vault through `pam_zrnpasscode.so`; first-boot provisioning and the dev seed
+PIN (`2137`) are unchanged. `zboot-session` prints the current greetd command
+and `zboot-session phosh` restarts cleanly into it. See
+[docs/PHOSH.md](docs/PHOSH.md) for the migration status and remaining service
+bridging work.
 
 ## ztOS SDK
 
@@ -654,12 +462,9 @@ runtime-only and gone after a reboot:
 
 Not tried yet: `panfrost.transparent_hugepage=0` (needs a new boot image).
 
-Phosh bring-up: an earlier test found phoc coming up on Panfrost, then
-phosh asking for its home bar as a layer surface of height 0 and phoc ending
-the connection (`height 0 requested without setting top and bottom anchors`);
-pinning the output to scale 2 in `/etc/phosh/phoc.ini` did not change that.
-This is tracked with the parallel-session migration in
-[docs/PHOSH.md](docs/PHOSH.md).
+Phosh bring-up: the earlier height-0 layer-shell failure does not reproduce
+with Arch Linux ARM `phoc 0.59.0-2`; Phosh boots and runs on the S9. See
+[docs/PHOSH.md](docs/PHOSH.md) for current status and follow-up work.
 
 ## Known issue: black spikes drawn by the panel
 

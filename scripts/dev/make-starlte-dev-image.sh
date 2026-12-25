@@ -62,9 +62,7 @@ for mod in manifest.py sandbox.py launcher.py appctl.py accounts.py updater.py u
 done
 put /usr/local/bin/bigos-updated "$ROOT/rootfs/overlay/usr/local/bin/bigos-updated" 0100755 0 0
 put /usr/local/bin/bigos-app-launch "$ROOT/rootfs/overlay/usr/local/bin/bigos-app-launch" 0100755 0 0
-# Parallel experimental Phosh session (dev-only; docs/PHOSH.md). The packages
-# come from a --profile=dev image build; this keeps the session scripts/config
-# current when patching an already-built dev root.
+# Phosh session files (docs/PHOSH.md).
 put /usr/local/bin/bigos-phosh-session "$ROOT/rootfs/overlay/usr/local/bin/bigos-phosh-session" 0100755 0 0
 put /usr/local/sbin/zboot-session "$ROOT/rootfs/overlay/usr/local/sbin/zboot-session" 0100755 0 0
 if ! is_dir /etc/phosh; then

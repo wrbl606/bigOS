@@ -1,5 +1,5 @@
-# bigOS dev-only experimental Phosh session.
-# Installed only for --profile=dev builds; prod images stay ztMETRO-only.
+# bigOS default Phosh session (Phoc + Phosh + Stevia + GNOME session).
+# Installed in both dev and prod images; ztMETRO is retired.
 # All packages must come from Arch Linux ARM core/extra (installer gate).
 phosh
 phoc

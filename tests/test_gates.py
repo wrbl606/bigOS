@@ -275,7 +275,7 @@ class ProvisioningSourceTests(unittest.TestCase):
         self.assertIn("os.chmod(state.parent, 0o711)", (ROOT / "bigos/appctl.py").read_text())
         quirks = (ROOT / "devices/samsung-starlte/graphics-quirks.env").read_text()
         self.assertIn("BIGOS_FLUTTER_IMPELLER=0", quirks)
-        self.assertIn("BIGOS_FLUTTER_BUFFER_SCALE=2", quirks)
+        self.assertNotIn("\nBIGOS_FLUTTER_BUFFER_SCALE=", quirks)
         self.assertIn("BIGOS_FLUTTER_SEPARATE_UI_THREAD=1", quirks)
         self.assertNotIn("PAN_MESA_DEBUG=noafbc", quirks)
         runner = (ROOT / "apps/updater/linux/runner/my_application.cc").read_text()
