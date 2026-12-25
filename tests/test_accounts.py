@@ -61,18 +61,25 @@ class AccountTests(unittest.TestCase):
             (root / "etc/passwd").write_text("root:x:0:0:root:/root:/bin/bash\n")
             (root / "etc/group").write_text("root:x:0:\n")
             (root / "etc/shadow").write_text("root:!::0:::::\n")
+            (root / "etc/gshadow").write_text("root:!::\n")
             uid = accounts.allocate_app_uid("com.example.app", root)
             name = accounts.ensure_app_user("com.example.app", uid, root)
             self.assertEqual(name, f"bigos-app-{uid}")
             passwd = (root / "etc/passwd").read_text()
             group = (root / "etc/group").read_text()
             shadow = (root / "etc/shadow").read_text()
+            gshadow = (root / "etc/gshadow").read_text()
             self.assertIn(f"{name}:x:{uid}:{uid}:bigOS app com.example.app:", passwd)
             self.assertIn(f"{name}:x:{uid}:", group)
             self.assertIn(f"{name}:!:", shadow)
-            # Idempotent (repeat install does not duplicate entries).
+            self.assertIn(f"{name}:!::", gshadow)
+            # Idempotent (repeat install does not duplicate entries), and a
+            # missing gshadow line is repaired.
+            (root / "etc/gshadow").write_text("root:!::\n")
             accounts.ensure_app_user("com.example.app", uid, root)
             self.assertEqual((root / "etc/passwd").read_text().count(name + ":"), 1)
+            self.assertEqual((root / "etc/group").read_text().count(name + ":"), 1)
+            self.assertEqual((root / "etc/gshadow").read_text().count(name + ":"), 1)
 
     def test_invalid_app_id_rejected(self):
         for bad in ("../evil", "NoCaps", "a", "x/y"):

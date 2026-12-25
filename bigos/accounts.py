@@ -263,6 +263,9 @@ def ensure_app_user(app_id: str, uid: int, root: str | Path | None = None) -> st
     shadow = rootp / "etc/shadow"
     if shadow.exists():
         append_line(shadow, f"{name}:!::0:::::", lambda f: len(f) > 0 and f[0] == name)
+    gshadow = rootp / "etc/gshadow"
+    if gshadow.exists():
+        append_line(gshadow, f"{name}:!::", lambda f: len(f) > 0 and f[0] == name)
     return name
 
 
