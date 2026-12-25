@@ -1,7 +1,7 @@
 [Unit]
 Description=bigOS first-boot passcode provisioning (no default credentials)
 DefaultDependencies=no
-After=local-fs.target zrn-passcoded.service
+After=local-fs.target zrn-passcoded.service zboot-usb-gadget.service
 Wants=zrn-passcoded.service
 Before=greetd.service
 ConditionPathExists=!/var/lib/bigos/provisioned
@@ -9,13 +9,12 @@ ConditionPathExists=!/var/lib/bigos/provisioned
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/bigos-firstboot
-# The wizard forces a passcode before the normal shell is launched.
-StandardInput=tty
-StandardOutput=tty
-StandardError=tty
-TTYPath=/dev/tty1
-TTYReset=yes
-TTYVHangup=yes
+# The wizard forces a passcode before the normal shell is launched. It picks
+# /dev/ttyGS0 (USB serial, for a phone with no keyboard) when the gadget is up,
+# otherwise /dev/tty1 (QEMU's virtual keyboard or a real keyboard).
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
 TimeoutStartSec=0
 RemainAfterExit=yes
 NoNewPrivileges=no

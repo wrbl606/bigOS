@@ -50,6 +50,24 @@ class FirstbootTests(unittest.TestCase):
                 firstboot.provision("7391", root=root, runner=runner)
             self.assertTrue(firstboot.needs_provisioning(root))
 
+    def test_prompt_reads_from_selected_console(self):
+        import pty
+        master, slave = pty.openpty()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                seen = []
+                with mock.patch.object(
+                    firstboot, "provision",
+                    side_effect=lambda p, kind="pin", root="/", **k: seen.append((p, kind, root)),
+                ):
+                    os.write(master, b"7391\n7391\n")
+                    firstboot.prompt_and_provision(root, tty=os.ttyname(slave))
+                self.assertEqual(seen, [("7391", "pin", root)])
+        finally:
+            os.close(master)
+            os.close(slave)
+
     def test_seed_only_allowed_in_dev_profile(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
                 os.environ, {"BIGOS_PROFILE": "prod"}, clear=False):

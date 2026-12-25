@@ -92,18 +92,94 @@ def provision(passcode: str, kind: str = "pin", root: str | Path = "/",
             pass
 
 
-def prompt_and_provision(root: str | Path = "/", tty: str = "/dev/tty1") -> None:
+def _open_console(tty: str | None = None) -> tuple[str | None, int | None]:
+    """Pick the first usable input console: USB serial on a phone, then tty1
+    (QEMU's virtual keyboard and a physical keyboard)."""
+    candidates = []
+    for path in (tty, os.environ.get("BIGOS_FIRSTBOOT_TTY"), "/dev/ttyGS0", "/dev/tty1"):
+        if path and path not in candidates:
+            candidates.append(path)
+    for path in candidates:
+        if not os.path.exists(path):
+            continue
+        try:
+            fd = os.open(path, os.O_RDWR | os.O_NOCTTY)
+        except OSError:
+            continue
+        if os.isatty(fd):
+            return path, fd
+        os.close(fd)
+    return None, None
+
+
+def _write_console(fd: int, text: str) -> None:
+    data = text.encode("utf-8", "replace")
+    while data:
+        n = os.write(fd, data)
+        data = data[n:]
+
+
+def _announce_other_console(path: str) -> None:
+    """On a phone the PIN is typed over USB serial; tell the phone's screen
+    where to type it."""
+    if path != "/dev/ttyGS0":
+        return
+    try:
+        fd = os.open("/dev/tty1", os.O_WRONLY | os.O_NOCTTY)
+    except OSError:
+        return
+    try:
+        _write_console(fd, "\nbigOS first boot: enter the lock-screen PIN on the USB serial console "
+                           "(host /dev/ttyACM0)\n")
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _read_secret(fd: int, prompt: str) -> str:
+    import termios
+    _write_console(fd, prompt)
+    old = termios.tcgetattr(fd)
+    new = termios.tcgetattr(fd)
+    new[3] &= ~(termios.ECHO | termios.ECHONL)
+    try:
+        termios.tcsetattr(fd, termios.TCSANOW, new)
+        data = bytearray()
+        while b"\n" not in data and b"\r" not in data:
+            chunk = os.read(fd, 128)
+            if not chunk:
+                break
+            data.extend(chunk)
+        line = bytes(data).split(b"\n", 1)[0].split(b"\r", 1)[0].decode("utf-8", "replace")
+        _write_console(fd, "\n")
+        return line
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+
+
+def prompt_and_provision(root: str | Path = "/", tty: str | None = None) -> None:
     seed = read_seed(root)
     if seed is not None:
         provision(seed[0], seed[1], root=root, consume_seed=True)
         return
-    if not sys.stdin.isatty():
-        # No console and no seed: refuse to mark provisioned; greetd stays blocked.
-        raise ProvisionError("no console for first-boot passcode setup")
-    print("bigOS first boot: set a lock-screen PIN (4-16 digits)", file=sys.stderr)
-    import getpass
-    passcode = getpass.getpass("New PIN: ")
-    again = getpass.getpass("Again: ")
+    path, fd = _open_console(tty)
+    if fd is not None:
+        try:
+            _announce_other_console(path or "")
+            _write_console(fd, "\nbigOS first boot: set a lock-screen PIN (4-16 digits)\n")
+            passcode = _read_secret(fd, "New PIN: ")
+            again = _read_secret(fd, "Again: ")
+        finally:
+            os.close(fd)
+    else:
+        if not sys.stdin.isatty():
+            # No console and no seed: refuse to mark provisioned; greetd stays blocked.
+            raise ProvisionError("no console for first-boot passcode setup")
+        print("bigOS first boot: set a lock-screen PIN (4-16 digits)", file=sys.stderr)
+        import getpass
+        passcode = getpass.getpass("New PIN: ")
+        again = getpass.getpass("Again: ")
     if passcode != again:
         raise ProvisionError("PINs did not match")
     provision(passcode, "pin", root=root)

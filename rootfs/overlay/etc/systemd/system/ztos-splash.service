@@ -10,6 +10,8 @@
 Description=ztOS boot splash
 DefaultDependencies=no
 ConditionPathExists=/dev/fb0
+# No splash before provisioning: the first-boot PIN prompt must stay visible.
+ConditionPathExists=/var/lib/bigos/provisioned
 ConditionPathExists=!/etc/ztos/nosplash
 ConditionKernelCommandLine=!ztos.nosplash
 # the initramfs (stage 2) gave the screen to the text console: keep it there
