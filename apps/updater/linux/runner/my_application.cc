@@ -34,6 +34,12 @@ static void my_application_activate(GApplication* application) {
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
       project, self->dart_entrypoint_arguments);
+  // Release Flutter builds ignore FLUTTER_ENGINE_SWITCH_* environment flags,
+  // so honor the device graphics contract explicitly through the embedder API.
+  // BIGOS_FLUTTER_IMPELLER=0 (device graphics-quirks.env) selects Skia GLES.
+  if (g_strcmp0(g_getenv("BIGOS_FLUTTER_IMPELLER"), "0") == 0) {
+    fl_dart_project_set_enable_impeller(project, FALSE);
+  }
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;

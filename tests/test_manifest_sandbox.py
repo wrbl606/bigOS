@@ -155,8 +155,7 @@ class SandboxTests(unittest.TestCase):
             root = Path(tmp)
             quirks = root / "vendor/ztos/graphics-quirks.env"
             quirks.parent.mkdir(parents=True)
-            quirks.write_text("PAN_MESA_DEBUG=noafbc\nFLUTTER_ENGINE_SWITCHES=1\n"
-                              "FLUTTER_ENGINE_SWITCH_1=enable-impeller=false\n"
+            quirks.write_text("PAN_MESA_DEBUG=noafbc\nBIGOS_FLUTTER_IMPELLER=0\n"
                               "HOME=/evil\nBAD KEY=1\n")
             man = manifest.parse_manifest({
                 "app_id": "com.example.updates", "version": "1", "entrypoint": "run",
@@ -171,11 +170,11 @@ class SandboxTests(unittest.TestCase):
             joined = " ".join(argv)
             self.assertIn("--unshare-user", argv)
             self.assertIn("--dev-bind-try /dev/dri /dev/dri", joined)
+            self.assertIn("--ro-bind /sys /sys", joined)
             self.assertIn("--tmpfs /dev/shm", joined)
             self.assertIn("--bind-try /run/bigos-updates /run/bigos-updates", joined)
             self.assertEqual(plan.env["PAN_MESA_DEBUG"], "noafbc")
-            self.assertEqual(plan.env["FLUTTER_ENGINE_SWITCHES"], "1")
-            self.assertEqual(plan.env["FLUTTER_ENGINE_SWITCH_1"], "enable-impeller=false")
+            self.assertEqual(plan.env["BIGOS_FLUTTER_IMPELLER"], "0")
             self.assertEqual(plan.env["HOME"], "/data")
             self.assertNotIn("BAD KEY", plan.env)
             self.assertEqual(plan.env["BIGOS_UPDATER_SOCKET"],

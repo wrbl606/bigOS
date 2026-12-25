@@ -23,4 +23,8 @@ Flutter 3.47 still refuses cross Linux desktop builds. Build arm64 on the S9
 or an arm64 builder, and x64 on a desktop for nested/QEMU development.
 The device layer's `/vendor/ztos/graphics-quirks.env` is merged into the
 sandbox environment by `bigos-launch` so Impeller/Panfrost workarounds stay in
-the device contract, never in this app.
+the device contract, never in this app. The runner maps
+`BIGOS_FLUTTER_IMPELLER=0` to `fl_dart_project_set_enable_impeller(project,
+FALSE)` because Flutter release builds ignore `FLUTTER_ENGINE_SWITCH_*` env
+flags. The sandbox also mounts `/sys` read-only for `display.window` because
+Mesa's DRM loader needs sysfs to select Panfrost instead of llvmpipe.

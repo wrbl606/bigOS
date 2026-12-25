@@ -209,8 +209,11 @@ def plan_sandbox(manifest: Manifest, *, app_uid: int, app_gid: int | None = None
         argv += ["--dir", "/run/user/0", "--bind", str(wayland_socket), "/run/user/0/wayland-0"]
         env["WAYLAND_DISPLAY"] = "wayland-0"
         # Flutter/GTK needs the GPU render node and shared memory for its
-        # Wayland buffers. Only display.window grants these device nodes.
-        argv += ["--dev-bind-try", "/dev/dri", "/dev/dri", "--tmpfs", "/dev/shm"]
+        # Wayland buffers. Mesa's DRM loader also resolves the device through
+        # /sys/dev/char and /sys/devices; without read-only sysfs it falls back
+        # to llvmpipe software rendering. Only display.window grants these.
+        argv += ["--dev-bind-try", "/dev/dri", "/dev/dri",
+                 "--ro-bind", "/sys", "/sys", "--tmpfs", "/dev/shm"]
     if manifest.updates_control:
         # App-facing updater endpoint. The daemon authenticates peers by UID
         # and installed capability; the mount is only a convenience path.

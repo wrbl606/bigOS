@@ -114,9 +114,14 @@ changes.
   installs the daemon/service and signed app via `bigos-appctl`.
 - On S9, the sandbox binds `/run/bigos-updates` (socket auth is by peer
   credentials), `/run/user/0/wayland-0` through a private app runtime BindPath,
-  `/dev/dri` and `/dev/shm` for `display.window`, and merges
-  `/vendor/ztos/graphics-quirks.env`. The shell runtime directory stays 0700;
+  `/dev/dri`, read-only `/sys` and `/dev/shm` for `display.window`, and merges
+  `/vendor/ztos/graphics-quirks.env`. Read-only sysfs is required for Mesa's
+  DRM device discovery; without it Panfrost is skipped and Flutter falls back
+  to llvmpipe software rendering. The shell runtime directory stays 0700;
   only the Wayland socket inode is made connectable for its bind-mounted app.
+- The app runner honors `BIGOS_FLUTTER_IMPELLER=0` from the device quirks via
+  `fl_dart_project_set_enable_impeller(project, FALSE)`: Flutter release builds
+  ignore `FLUTTER_ENGINE_SWITCH_*` environment flags.
 - `bigos-app-launch <app_id>` starts `bigos-app@<id>.service` via the existing
   active-local-session polkit rule; `bigos-launch` refuses to run outside the
   app's dedicated UID. Each app gets a locked passwd/group entry

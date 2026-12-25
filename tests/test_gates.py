@@ -265,7 +265,9 @@ class ProvisioningSourceTests(unittest.TestCase):
         self.assertIn("--unshare-user", sandbox)
         self.assertIn("graphics-quirks.env", sandbox)
         quirks = (ROOT / "devices/samsung-starlte/graphics-quirks.env").read_text()
-        self.assertIn("FLUTTER_ENGINE_SWITCHES=1", quirks)
+        self.assertIn("BIGOS_FLUTTER_IMPELLER=0", quirks)
+        runner = (ROOT / "apps/updater/linux/runner/my_application.cc").read_text()
+        self.assertIn("fl_dart_project_set_enable_impeller(project, FALSE)", runner)
 
     def test_overlay_scripts_are_executable(self):
         for base in ("rootfs/overlay", "os/overlay", "devices/samsung-starlte/overlay"):
