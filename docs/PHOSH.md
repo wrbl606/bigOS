@@ -48,6 +48,83 @@ The PAM module is compiled from `ztmetro/passcoded/pam_zrnpasscode.c` by
 `make install-system` and installed as `/usr/lib/security/pam_zrnpasscode.so`.
 No ztMETRO binary is allowlisted by `zrn-passcoded` anymore.
 
+## Phosh fork, quick iteration and profiling
+
+bigOS builds Phosh from the fork at `third_party/phosh` (GitHub
+`wrbl606/phosh`, branch `bigos`, based on upstream v0.59.0) and installs it
+over the packaged `phosh` during every image build. The package is kept for
+its dependencies and non-fork files. Set `BIGOS_PHOSH_SRC=/path/to/phosh` to
+build an image from another checkout, or update the submodule commit after
+pushing fork changes:
+
+```sh
+# edit ../phosh or third_party/phosh, commit and push origin/bigos
+git -C third_party/phosh fetch origin && git -C third_party/phosh checkout origin/bigos
+git add third_party/phosh && git commit -m "phosh: bump fork"
+```
+
+### Fast iteration loop
+
+`scripts/dev/phone-push-phosh.sh` syncs the fork to the phone, builds it
+natively with meson/ninja (`debugoptimized`, symbols kept), installs it with
+`meson install`, and restarts the Phosh session with `zboot-session phosh`.
+The first build takes several minutes; later edits rebuild incrementally.
+
+```sh
+scripts/dev/phone-push-phosh.sh                # build/install/restart
+scripts/dev/phone-push-phosh.sh --no-restart   # install only
+PHOSH_SRC=/path/to/phosh scripts/dev/phone-push-phosh.sh
+```
+
+The default source is the sibling checkout `../phosh` when present (the
+standalone fork directory), otherwise `third_party/phosh`.
+
+### Profiling stutter, GPU/CPU and touch
+
+Dev images include `gdb`, `perf`, `strace`, `sysprof`, `libinput-tools`,
+`evtest` and `evemu` (`os/packages/dev`); `meson` and `glib2-devel` are in
+`os/packages/phosh` because both profiles build the fork. The S9 kernel has
+hardware PMU events for the A55 and Mongoose cores, but no ftrace/
+tracepoints; `perf` stack sampling works. `sysprof` is available for
+counters/D-Bus (`--no-perf`); its kernel perf sampler currently reports
+`Operation not supported` on this kernel, so use `perf` for stack profiles.
+
+```sh
+scripts/dev/phone-profile-phosh.sh all 8        # perf + telemetry + touch
+scripts/dev/phone-profile-phosh.sh perf 8       # CPU stacks (DWARF, phosh+phoc)
+scripts/dev/phone-profile-phosh.sh telemetry 8  # threads, CPU/GPU freq, DRM
+scripts/dev/phone-profile-phosh.sh touch 8      # live touch events + raw YAML
+scripts/dev/phone-profile-phosh.sh gdb          # all-thread backtraces
+```
+
+Artifacts land in `build/phosh-profile/<timestamp>-<mode>/`. `all`/`perf`
+save `perf.data` and `perf.txt` (per-thread hot symbols/stacks); `telemetry`
+prints per-thread average/peak CPU, CPU frequencies, GPU `cur_freq`/max cap/
+transitions, and Panfrost DRM clients/fdinfo; `touch` streams normalized
+`libinput debug-events` lines while recording raw evdev to `touch-raw.yml`
+(replay on the phone with `libinput replay`). `all` also saves the raw
+recording, touch events, and recent journal lines matching libinput/touch/
+timeout warnings.
+
+How to read it:
+
+- **CPU/thread bottleneck:** `telemetry` shows which phosh/phoc thread burns
+  CPU and whether the big core is at its cap; `perf.txt` shows the hot
+  functions/stacks per thread (the fork build has debug symbols).
+- **GPU bottleneck:** `telemetry` shows whether GPU `cur_freq` is stuck at
+  `max_freq` and whether `max_freq` is capped below `available_frequencies`
+  (on the current S9 image the GPU cap has been observed at 260 MHz while
+  455/572 MHz are available); DRM fdinfo shows GPU memory/frequency per
+  client. Panfrost debugfs does not expose a busy-percent counter.
+- **Touch panel vs software:** `touch` shows `TOUCH_DOWN/MOTION/UP`
+  coordinates/timestamps and gaps/jumps; `touch-raw.yml` preserves raw evdev
+  for slot/SYN_DROPPED/firmware anomalies. Software lag appears as libinput
+  `client bug: event processing lagging behind` warnings in the journal
+  (already seen on the S9) and correlates with CPU stalls in `perf`/`gdb`.
+- **Runtime debug logs:** edit `/home/bigos/.config/bigos/phosh.env` (for
+  example `G_MESSAGES_DEBUG=phosh-shell phosh-animation`) before restarting,
+  or change `LogDomains` live via `mobi.phosh.Shell.DebugControl`.
+
 ## Session switch / inspection
 
 ```sh

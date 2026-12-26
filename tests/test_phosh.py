@@ -1,6 +1,9 @@
+import os
 import subprocess
+import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -81,6 +84,68 @@ class PhoshDefaultSessionTests(unittest.TestCase):
         self.assertIn("SYSTEM = perfd/zrnperfd", makefile)
         self.assertNotIn("auth/ztos-polkit-agent", makefile.split("SYSTEM =", 1)[1].splitlines()[0])
         self.assertFalse((ROOT / "os/overlay/usr/local/bin/ztmetro-session").exists())
+
+    def test_image_build_uses_phosh_fork_and_dev_tools(self):
+        build = (ROOT / "installer/ztos_installer/build.py").read_text()
+        self.assertIn("third_party", build)
+        self.assertIn("phosh_source", build)
+        self.assertIn("BIGOS_PHOSH_SRC", build)
+        self.assertIn('step "building Phosh from the bigOS fork"', build)
+        self.assertIn("$PHOSH_SRC", build)
+        self.assertIn("meson setup build --prefix=/usr --libexecdir=/usr/lib/phosh", build)
+        self.assertIn("--buildtype=debugoptimized", build)
+        self.assertIn("meson compile -C build", build)
+        self.assertIn("meson install -C build", build)
+        self.assertIn("glib-compile-schemas", build)
+        modules = (ROOT / ".gitmodules").read_text()
+        self.assertIn("third_party/phosh", modules)
+        self.assertIn("https://github.com/wrbl606/phosh.git", modules)
+        phosh_pkgs = (ROOT / "os/packages/phosh").read_text().splitlines()
+        dev_pkgs = (ROOT / "os/packages/dev").read_text().splitlines()
+        for name in ("meson", "glib2-devel"):
+            self.assertIn(name, phosh_pkgs)
+        for name in ("gdb", "perf", "strace", "sysprof", "libinput-tools", "evtest", "evemu"):
+            self.assertIn(name, dev_pkgs)
+        sys.path.insert(0, str(ROOT / "installer"))
+        try:
+            from ztos_installer import build as zbuild
+        finally:
+            sys.path.pop(0)
+        prod = zbuild.packages("starlte", "prod")
+        dev = zbuild.packages("starlte", "dev")
+        for name in ("gdb", "perf", "strace", "sysprof", "libinput-tools", "evtest", "evemu"):
+            self.assertNotIn(name, prod)
+            self.assertIn(name, dev)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("BIGOS_PHOSH_SRC", None)
+            self.assertEqual(zbuild.phosh_source(), ROOT / "third_party" / "phosh")
+        with mock.patch.dict(os.environ, {"BIGOS_PHOSH_SRC": str(ROOT.parent / "phosh")}):
+            self.assertEqual(zbuild.phosh_source(), (ROOT.parent / "phosh").resolve())
+
+    def test_phosh_iteration_and_profile_scripts(self):
+        push = ROOT / "scripts/dev/phone-push-phosh.sh"
+        profile = ROOT / "scripts/dev/phone-profile-phosh.sh"
+        telemetry = ROOT / "scripts/dev/phosh-telemetry.py"
+        for script in (push, profile):
+            self.assertTrue(script.stat().st_mode & 0o111)
+            subprocess.run(["bash", "-n", str(script)], check=True)
+        subprocess.run(["python3", "-m", "py_compile", str(telemetry)], check=True)
+        push_text = push.read_text()
+        for needle in ("PHOSH_SRC", "ninja -C build", "meson install", "debugoptimized",
+                       "glib-compile-schemas", "zboot-session phosh"):
+            self.assertIn(needle, push_text)
+        profile_text = profile.read_text()
+        for needle in ("perf record", "perf report", "libinput record",
+                       "libinput debug-events", "phosh-telemetry.py", "gdb",
+                       "journalctl"):
+            self.assertIn(needle, profile_text)
+        telemetry_text = telemetry.read_text()
+        for needle in ("GPU", "max_freq", "trans_stat", "DRM clients", "phosh", "phoc"):
+            self.assertIn(needle, telemetry_text)
+        docs = (ROOT / "docs/PHOSH.md").read_text()
+        for needle in ("third_party/phosh", "phone-push-phosh.sh",
+                       "phone-profile-phosh.sh", "libinput debug-events"):
+            self.assertIn(needle, docs)
 
     def test_plan_and_dev_image_script_reference_phosh(self):
         plan = (ROOT / "docs/PHOSH.md").read_text()

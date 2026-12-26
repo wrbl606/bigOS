@@ -4,3 +4,7 @@
 [submodule "third_party/AutoBrightnessLinux"]
 	path = third_party/AutoBrightnessLinux
 	url = https://github.com/z3r0n3br4instorm/AutoBrightnessLinux.git
+[submodule "third_party/phosh"]
+	path = third_party/phosh
+	url = https://github.com/wrbl606/phosh.git
+	branch = bigos

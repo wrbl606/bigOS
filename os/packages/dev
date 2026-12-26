@@ -1,0 +1,10 @@
+# Development-image tools only (never added to prod images).
+# Phosh quick loop / profiling: meson and glib2-devel are in os/packages/phosh
+# because both profiles build the fork at image-build time.
+gdb
+perf
+strace
+sysprof
+libinput-tools
+evtest
+evemu

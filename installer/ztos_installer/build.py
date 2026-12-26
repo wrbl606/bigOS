@@ -157,6 +157,8 @@ def packages(target: str, profile: str = "prod") -> list:
     names = []
     paths = [OS / "packages" / "common", OS / "packages" / "phosh",
              OS / "packages" / "phosh-apps"]
+    if profile == "dev":
+        paths.append(OS / "packages" / "dev")
     if target in DEVICES:
         paths.append(ROOT / "devices" / DEVICES[target] / "packages.txt")
     for path in paths:
@@ -166,6 +168,12 @@ def packages(target: str, profile: str = "prod") -> list:
                 if line:
                     names.append(line)
     return names
+
+
+def phosh_source() -> Path:
+    """The Phosh fork source tree the images build and install."""
+    override = os.environ.get("BIGOS_PHOSH_SRC")
+    return Path(override).expanduser().resolve() if override else ROOT / "third_party" / "phosh"
 
 
 def check_host(arch: str = "aarch64"):
@@ -388,6 +396,20 @@ ch sh -c 'cd /usr/src/ztmetro && make install-browser'
 ch sh -c 'cd /usr/src/ztmetro && make clean >/dev/null 2>&1' || true
 # Sources are build-only; keep them out of shipped images.
 rm -rf "$R/usr/src/ztmetro"
+
+step "building Phosh from the bigOS fork"
+rm -rf "$R/usr/src/phosh"; mkdir -p "$R/usr/src"
+cpin "$PHOSH_SRC" "$R/usr/src/phosh"
+rm -rf "$R/usr/src/phosh/.git" "$R/usr/src/phosh/build" \
+	"$R/usr/src/phosh/subprojects/libcall-ui" "$R/usr/src/phosh/subprojects/gvc"
+ch sh -c 'cd /usr/src/phosh && \
+	meson setup build --prefix=/usr --libexecdir=/usr/lib/phosh \
+		--buildtype=debugoptimized -Dtests=false -Dphoc_tests=disabled \
+		-Dman=false -Dtools=false && \
+	meson compile -C build && \
+	meson install -C build'
+ch glib-compile-schemas /usr/share/glib-2.0/schemas
+rm -rf "$R/usr/src/phosh"
 rmdir "$R/usr/src" 2>/dev/null || true
 
 step "installing bigOS security spine (no default credentials)"
@@ -724,6 +746,7 @@ def run_stage(s: Settings, log: Path) -> None:
         # checkout of the device's own repository (ZTOS_DEVICE=<path>)
         "DEVSRC": os.environ.get("ZTOS_DEVICE") or str(ROOT / "devices" / DEVICES.get(s.target, "none")),
         "DEVROOT": os.environ.get("ZTOS_DEVICE") or str(ROOT),
+        "PHOSH_SRC": str(phosh_source()),
         "GSITAR": str(output(s)),
         "DEVICE_CODENAME": device_codename(s.target),
         "ZTO_VERSION": (ROOT / "VERSION").read_text().strip(),
@@ -875,6 +898,11 @@ def build(s: Settings) -> Path:
     else:
         check_host(s.machine)
         fetch_tarball(s.machine)
+        phosh_src = phosh_source()
+        if not (phosh_src / "meson.build").is_file():
+            raise Fail(
+                f"missing Phosh fork source at {phosh_src}; run "
+                "`git submodule update --init third_party/phosh` or set BIGOS_PHOSH_SRC")
         log = s.dir / "build.log"
         say(f"building ztOS for {s.target} (profile: {s.profile}, log: {log})")
         run_stage(s, log)
