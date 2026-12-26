@@ -98,6 +98,7 @@ window {
     font-size: 11px;
 }
 button {
+    background-image: none;
     background-color: #243040;
     color: #e5edf5;
     border: 1px solid #334155;
@@ -110,14 +111,27 @@ button {
     font-weight: 700;
 }
 button:hover {
+    background-image: none;
     background-color: #334155;
 }
+button:active {
+    background-image: none;
+    background-color: #1e3a8a;
+}
+button > label {
+    color: #e5edf5;
+}
 button.primary {
+    background-image: none;
     background-color: #3b82f6;
     border-color: #60a5fa;
     color: #ffffff;
 }
+button.primary > label {
+    color: #ffffff;
+}
 button.primary:hover {
+    background-image: none;
     background-color: #2563eb;
 }
 scrolledwindow {
