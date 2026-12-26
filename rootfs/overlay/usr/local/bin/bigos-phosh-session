@@ -48,6 +48,11 @@ runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 		sleep 0.25
 		i=$((i + 1))
 	done
+	if [ -S "$runtime/wayland-0" ]; then
+		# Sandboxed apps run under dedicated UIDs and reach this socket via
+		# their systemd BindPaths mount; /run/user/<uid> itself stays 0700.
+		chmod 0777 "$runtime/wayland-0" 2>/dev/null || true
+	fi
 	if [ -S "$runtime/wayland-0" ] && [ -d /run/ztos-splash ]; then
 		: > /run/ztos-splash/done 2>/dev/null || true
 	fi

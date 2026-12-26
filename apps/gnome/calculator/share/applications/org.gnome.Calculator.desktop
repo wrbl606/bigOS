@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Comment=bigOS sandboxed Calculator pilot
+Exec=/usr/local/bin/bigos-app-launch com.bigos.gnome.calculator
+TryExec=/usr/local/bin/bigos-app-launch
+Icon=org.gnome.Calculator
+Terminal=false
+DBusActivatable=false
+Categories=GNOME;GTK;Utility;Calculator;

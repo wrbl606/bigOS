@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Clocks
+Comment=bigOS sandboxed Clocks pilot
+Exec=/usr/local/bin/bigos-app-launch com.bigos.gnome.clocks
+TryExec=/usr/local/bin/bigos-app-launch
+Icon=org.gnome.clocks
+Terminal=false
+DBusActivatable=false
+Categories=GNOME;GTK;Utility;Clock;

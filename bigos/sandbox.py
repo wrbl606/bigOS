@@ -190,6 +190,12 @@ def plan_sandbox(manifest: Manifest, *, app_uid: int, app_gid: int | None = None
         "--symlink", "usr/lib", "/lib64",
         "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
         "--ro-bind-try", "/etc/localtime", "/etc/localtime",
+        # GLib/libportal/GApplication read the machine id; without it Android/
+        # GNOME libraries abort trying to find a session bus.
+        "--ro-bind-try", "/etc/machine-id", "/etc/machine-id",
+        "--ro-bind-try", "/etc/passwd", "/etc/passwd",
+        "--ro-bind-try", "/etc/group", "/etc/group",
+        "--ro-bind-try", "/etc/nsswitch.conf", "/etc/nsswitch.conf",
         "--ro-bind-try", "/etc/ssl", "/etc/ssl",
         "--ro-bind-try", "/etc/ca-certificates", "/etc/ca-certificates",
         "--ro-bind-try", "/etc/fonts", "/etc/fonts",

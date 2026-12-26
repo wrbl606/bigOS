@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Image Viewer
+Comment=bigOS sandboxed Image Viewer pilot
+Exec=/usr/local/bin/bigos-app-launch com.bigos.gnome.loupe
+TryExec=/usr/local/bin/bigos-app-launch
+Icon=org.gnome.Loupe
+Terminal=false
+DBusActivatable=false
+Categories=GNOME;GTK;Graphics;2DGraphics;RasterGraphics;Viewer;

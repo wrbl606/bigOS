@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Weather
+Comment=bigOS sandboxed Weather pilot
+Exec=/usr/local/bin/bigos-app-launch com.bigos.gnome.weather
+TryExec=/usr/local/bin/bigos-app-launch
+Icon=org.gnome.Weather
+Terminal=false
+DBusActivatable=false
+Categories=GNOME;GTK;Utility;Core;

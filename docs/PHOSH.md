@@ -92,6 +92,15 @@ Done:
 - [x] Unit tests, device gates, prod profile gate, floors and credential audit
   pass.
 
+GNOME sandbox bundle pilot (`apps/gnome/`, `scripts/dev/build-gnome-bundles.sh`):
+five signed bundles replace the unsandboxed entries for Calculator, Clocks,
+Text Editor, Image Viewer and Weather. They run under per-app UIDs and the
+bigOS sandbox, use keyfile GSettings in private `/data`, and keep Weather
+network access behind `network.client`. Verified on the phone: all five launch
+under UIDs 20004-20008; Clocks gets a private session bus because libportal
+aborts without any D-Bus connection. Portal file access/notifications remain
+pending the session-bus proxy bridge.
+
 Remaining integration work (tracked for follow-up commits):
 
 - [ ] **Flutter updater orientation/performance under Phoc:** with

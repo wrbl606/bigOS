@@ -1,0 +1,12 @@
+{
+  "app_id": "com.bigos.gnome.weather",
+  "name": "Weather",
+  "version": "50.0",
+  "entrypoint": "bin/launch",
+  "bundle": ".",
+  "capabilities": [
+    "display.window",
+    "network.client"
+  ],
+  "description": "Sandboxed GNOME Weather pilot bundle (network.client; keyfile settings)."
+}

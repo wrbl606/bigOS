@@ -1,0 +1,7 @@
+#!/bin/sh
+# bigOS sandbox wrapper for Image Viewer. Settings use the per-app keyfile
+# backend so the app needs no dconf/session-bus access. Files currently live
+# in the app's private /data state until the portal bridge lands.
+export GSETTINGS_BACKEND=keyfile
+export GTK_THEME=Adwaita:dark
+exec /app/bin/loupe "$@"

@@ -1,0 +1,11 @@
+{
+  "app_id": "com.bigos.gnome.text-editor",
+  "name": "Text Editor",
+  "version": "51.0",
+  "entrypoint": "bin/launch",
+  "bundle": ".",
+  "capabilities": [
+    "display.window"
+  ],
+  "description": "Sandboxed GNOME Text Editor pilot bundle (private state; portal file access pending)."
+}

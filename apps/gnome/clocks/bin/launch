@@ -1,0 +1,9 @@
+#!/bin/sh
+# bigOS sandbox wrapper for Clocks. Settings use the per-app keyfile backend.
+# Clocks calls libportal's Background portal at startup and aborts if no D-Bus
+# connection exists at all; give it a private session bus so the portal call
+# fails cleanly and local clocks/timers continue to work. Portal access itself
+# stays denied until the bigOS session-bus bridge lands.
+export GSETTINGS_BACKEND=keyfile
+export GTK_THEME=Adwaita:dark
+exec dbus-run-session -- /app/bin/gnome-clocks "$@"

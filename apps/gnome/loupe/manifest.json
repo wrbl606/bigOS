@@ -1,0 +1,11 @@
+{
+  "app_id": "com.bigos.gnome.loupe",
+  "name": "Image Viewer",
+  "version": "51.2",
+  "entrypoint": "bin/launch",
+  "bundle": ".",
+  "capabilities": [
+    "display.window"
+  ],
+  "description": "Sandboxed GNOME Loupe pilot bundle (private state; portal file access pending)."
+}

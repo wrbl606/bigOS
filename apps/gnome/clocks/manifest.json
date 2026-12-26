@@ -1,0 +1,11 @@
+{
+  "app_id": "com.bigos.gnome.clocks",
+  "name": "Clocks",
+  "version": "51.0",
+  "entrypoint": "bin/launch",
+  "bundle": ".",
+  "capabilities": [
+    "display.window"
+  ],
+  "description": "Sandboxed GNOME Clocks pilot bundle (private state; no session-bus notifications yet)."
+}
