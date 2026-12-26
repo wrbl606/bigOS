@@ -164,7 +164,7 @@ install-browser: browser/superscan
 coru/ztoscoru: coru/ztoscoru.c
 	$(CC) $(CFLAGS) $(WARN) -o $@ coru/ztoscoru.c
 
-# the boot splash on the framebuffer: the logo and what systemd is starting
+# the boot splash on the framebuffer: the bigOS wordmark and loading dots
 # (ztos-splash.service, docs/bootsplash/README.md)
 pinpad/ztos-pinpad: pinpad/ztos-pinpad.c
 	$(CC) $(CFLAGS) $(WARN) -o $@ pinpad/ztos-pinpad.c

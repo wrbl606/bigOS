@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""uniLoader shows the ztOS logo instead of its own console.
+"""uniLoader shows the bigOS wordmark instead of its own console.
 
   uniloader-splash.py <board-starlte.c> <zboot_logo.h>
 
@@ -36,7 +36,7 @@ for what, text in (("anchor", anchor), ("num_devices", devices), ("include", inc
 
 s = s.replace(include, include + '#include "zboot_logo.h"	/* zboot splash */\n')
 s = s.replace(anchor, anchor + """
-	/* zboot splash: the ztOS logo where sboot's picture was (the frame the
+	/* zboot splash: the bigOS wordmark where sboot's picture was (the frame the
 	 * initramfs paints; docs/bootsplash/STAGE2.md). XRGB8888, 1440 x 2960 */
 	{
 		volatile unsigned int *fb = (volatile unsigned int *)0xcc000000;

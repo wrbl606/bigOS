@@ -1,13 +1,13 @@
 [Unit]
-# The ztOS logo and, below it, what systemd is starting, from the first
-# moment of userspace until the shell takes the display; then the same tree
-# published in /run/ztos-splash/tree for the shell to draw under its own
-# logo, until the shell creates /run/ztos-splash/done. Nothing depends on it
-# and nothing waits for it: it orders itself after nothing, so it starts in
-# systemd's first batch, and no unit orders itself after it.
+# The bigOS wordmark and a minimal loading animation, from the first moment
+# of userspace until the shell takes the display; the legacy tree file is
+# still published in /run/ztos-splash/tree until the shell creates
+# /run/ztos-splash/done. Nothing depends on it and nothing waits for it: it
+# orders itself after nothing, so it starts in systemd's first batch, and no
+# unit orders itself after it.
 # docs/bootsplash/README.md. Off: systemctl mask ztos-splash.service,
 # or touch /etc/ztos/nosplash, or ztos.nosplash on the kernel command line.
-Description=ztOS boot splash
+Description=bigOS boot splash
 DefaultDependencies=no
 ConditionPathExists=/dev/fb0
 # No splash before provisioning: the first-boot PIN prompt must stay visible.
@@ -33,8 +33,8 @@ ExecStart=/usr/local/bin/ztos-splash --boot --timeout 120 --stall 60 --lifetime 
 # the shell took the display (the program clears the mark when it does)
 ExecStopPost=-/usr/local/bin/ztos-splash --restore
 Restart=no
-# /run/ztos-splash: the tree for the shell; the program gives it to the
-# shell's user (for `done`); systemd removes it when the splash ends
+# /run/ztos-splash: shared with the shell user (for `done`); systemd
+# removes it when the splash ends
 RuntimeDirectory=ztos-splash
 RuntimeDirectoryMode=0755
 # a backstop to the program's own 300 s

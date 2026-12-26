@@ -1,29 +1,21 @@
 # Boot splash
 
 From the bootloader until the shell's splash is dismissed, the screen shows
-the ztOS logo and, below it, a live tree of what systemd is starting now.
-There is no text log anywhere in a normal boot.
+the bigOS wordmark — `big` in the light weight, `os` bold — and a minimal
+loading animation beneath it: three soft dots pulsing in a slow wave. No
+service names, unit states or process trees are shown, and there is no text
+log anywhere in a normal boot.
 
 ```
-                 ztOS
-
-INIT
-├── ztoscoru.service
-│   └── ztoscoru
-│       └── modprobe zrn-haptic
-├── ztoscsf-sensorhub.service           12 s
-│   └── ztoscsf-sensorhub
-│       └── sleep 0.5
-├── ztos-gnss-lto.service             failed
-└── NetworkManager.service
-    └── NetworkManager --no-daemon
+                 bigos
+                  • · ·
 ```
 
 | Stage | Covers | Who draws | Where |
 |---|---|---|---|
-| 2 | uniLoader until systemd (0 to about 2.6 s): the logo, no tree | uniLoader, then initramfs/init | a new boot image: [STAGE2.md](STAGE2.md) |
-| 1 | systemd's first batch (about 3.0 s) until the shell becomes DRM master (about 12 s): logo and tree | `ztos-splash --boot` on `/dev/fb0` | `ztmetro/splash/`, `ztos-splash.service` |
-| 1.5 | the shell's own splash (about 12 to 27 s): logo and the same tree | the shell, from `/run/ztos-splash/tree` | ztmetro (another agent); the file comes from `ztos-splash` |
+| 2 | uniLoader until systemd (0 to about 2.6 s): the wordmark | uniLoader, then initramfs/init | a new boot image: [STAGE2.md](STAGE2.md) |
+| 1 | systemd's first batch (about 3.0 s) until the shell becomes DRM master (about 12 s): wordmark and loading dots | `ztos-splash --boot` on `/dev/fb0` | `ztmetro/splash/`, `ztos-splash.service` |
+| 1.5 | the shell's own splash (about 12 to 27 s) | the shell; the legacy `/run/ztos-splash/tree` file remains available | Phosh/Denial just create `/run/ztos-splash/done` |
 
 Measured on the S9 (boot of 2026-11-19, stage 1 only):
 
@@ -44,10 +36,10 @@ Measured on the S9 (boot of 2026-11-19, stage 1 only):
 
 - the program owns `/dev/fb0` (fbdev mmap; it never opens `/dev/dri`)
 - it unbinds fbcon and records that in `/run/ztos-splash.state`
-- it paints the logo once, exactly as the shell's `draw_splash` draws it
-  (font, size, the shell's scale, centring), in the user's theme (`theme`
-  and `style` from the greetd user's `~/.config/ztmetro/config`)
-- it repaints only the tree rows that changed, at most every 125 ms
+- it paints the wordmark once (light `big`, bold `os`), centred as one group
+  with the loading dots, in the user's theme (`theme` and `style` from the
+  greetd user's `~/.config/ztmetro/config`)
+- it repaints only the small loading-dots strip, at most every 100 ms
 
 **Hand-over.** The program checks every 250 ms. It hands over when either of
 these is true:
@@ -62,10 +54,10 @@ At the hand-over:
 - it deletes the state file, so the console is never rebound under the shell
 - it goes on publishing
 
-**Publishing.** The tree goes on being written to `/run/ztos-splash/tree`
-(see below), until `/run/ztos-splash/done` appears or the lifetime ends. The
-program publishes from its very first moment, so the file is there before
-the shell starts.
+**Publishing.** The legacy `/run/ztos-splash/tree` file continues to be
+written (see below) until `/run/ztos-splash/done` appears or the lifetime
+ends. Current bigOS shells do not draw it; the boot screen only shows the
+wordmark and loading dots.
 
 ### Why the hand-over cannot draw over the shell
 
@@ -76,7 +68,7 @@ buffer, and nothing written to fb0 can appear over it.
 The program stops at logind's DRM master, which comes before the shell's
 first commit (backend start, then output, then render). So the last thing on
 the panel before the shell's first frame is the program's full picture:
-logo plus tree, frozen at that moment.
+wordmark plus loading dots, frozen at that moment.
 
 ### "It goes blank and comes back"
 
@@ -196,8 +188,9 @@ Example:
 
 ### How the program draws a row
 
-The shell's tree lands on the same pixels if it follows these rules. `s` is
-the scale (4.0 on the S9) and `W` is the screen width in points (360).
+This legacy tree file is not drawn on the boot screen any more; it is kept
+for compatibility with old consumers. Its rules are: `s` is the scale (4.0 on
+the S9) and `W` is the screen width in points (360).
 
 **Font.**
 
@@ -268,9 +261,9 @@ sudo systemctl daemon-reload && sudo systemctl enable ztos-splash.service
 Without touching the screen:
 
 ```sh
-sudo ztos-splash --png /tmp/live.png                 # the live tree
+sudo ztos-splash --png /tmp/live.png                 # the live splash
 ztos-splash --demo 7 --png /tmp/d.png                # the recorded boot, 7 s in
-ztos-splash --png /tmp/s.png --no-tree               # compare with: ZTMETRO_SCALE=4 ztmetro --render /tmp/r
+ztos-splash --png /tmp/s.png --no-tree               # wordmark alone, no loading dots
 ```
 
 For the shell's side, without a reboot:
@@ -325,14 +318,14 @@ while the state file exists.
 | `--publish-only` | never touch the screen: only the file (live, or with `--demo`) |
 | `--demo S` | the recorded boot for S seconds. With `--png`: the frame at S. |
 | `--png FILE` | one frame into a PNG |
-| `--raw FILE` | the first frame, without the tree, as XRGB8888 rows: stage 2's picture |
+| `--raw FILE` | the first frame, wordmark alone, as XRGB8888 rows: stage 2's picture |
 | `--defaults` | ignore the user's config: the shell's default scale (for `--raw`) |
 | `--restore` | the text console back, as the state file says |
 | `--theme light\|dark` | override the theme |
 | `--size WxH` | the size for PNG and raw output |
 | `--fb DEV` | the framebuffer device |
 | `--user NAME` | take the config of this user, not the greetd user |
-| `--no-tree` | the logo alone |
+| `--no-tree` | the wordmark alone (no loading dots) |
 | `--timeout S` | drawing-phase limit (120) |
 | `--stall S` | drawing-phase limit (60) |
 | `--lifetime S` | limit for both phases (300) |

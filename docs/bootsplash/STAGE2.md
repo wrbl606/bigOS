@@ -1,6 +1,6 @@
 # Boot splash, stage 2: from uniLoader to systemd
 
-**Goal:** the Samsung logo, then the ztOS screen, with no text at any point.
+**Goal:** the Samsung logo, then the bigOS screen, with no text at any point.
 Stage 1 then takes over without any visible change.
 
 **What it needs:** a new boot image from the workstation tree
@@ -25,7 +25,7 @@ log. Kernel options alone cannot remove uniLoader's text.
 
 ## Recommended design
 
-### 1. uniLoader draws the ztOS screen
+### 1. uniLoader draws the bigOS screen
 
 This is the earliest possible point, about the moment sboot hands over.
 
@@ -80,7 +80,7 @@ panic=5 …` stay as they are.
   cursor when the console is mapped back.
 - **What stays on the panel:** with no fbcon, nothing commits a frame until
   init. s9p-decon starts by scanning out the inherited 0xcc000000 ("take over
-  win=5"). So uniLoader's ztOS picture stays on the panel through the whole
+  win=5"). So uniLoader's bigOS picture stays on the panel through the whole
   kernel boot. **This is not measured yet.** If something does blank it, init
   repaints about 2 s in.
 
@@ -142,7 +142,7 @@ instead of binding it.
 **Resulting sequence:**
 
 1. Samsung logo
-2. ztOS (uniLoader, about 0 s)
+2. bigOS (uniLoader, about 0 s)
 3. the same frame, held through the kernel
 4. the same frame in decon's fbdev (init, about 1.9 s; light users: their
    theme at about 2.3 s)
@@ -212,7 +212,7 @@ To undo: `bash ~/stage2/apply-on-workstation.sh --revert`, then build again.
 | Change | Risk | Containment |
 |---|---|---|
 | uniLoader patch | It runs before the kernel. A fault there means no boot. | The code is a fill plus a bounded copy at fixed addresses inside the 0xcc000000 framebuffer uniLoader already clears today. The zboot failsafe block (INFORM3 fallback target, WDT1 30 s) runs before it **if the workstation's uniLoader has it**: the script prints a note if it does not. Watchdog reset, then the fallback target (TWRP). `--no-uniloader` builds without it. |
-| `fbcon=map:9` | **A hang anywhere in the kernel or init shows only the ztOS logo.** No text, no panic message for the 5 s before `panic=5` reboots. A hang looks the same as a slow boot. | `console=ramoops-1` at `loglevel=7` is unchanged: pstore after the reset into TWRP has the whole log. The watchdog (60 s), `panic=5` and the initramfs deadman (600 s) all still reset. USB telnet comes up in init first, and the rescue shell brings the text back. |
+| `fbcon=map:9` | **A hang anywhere in the kernel or init shows only the bigOS wordmark.** No text, no panic message for the 5 s before `panic=5` reboots. A hang looks the same as a slow boot. | `console=ramoops-1` at `loglevel=7` is unchanged: pstore after the reset into TWRP has the whole log. The watchdog (60 s), `panic=5` and the initramfs deadman (600 s) all still reset. USB telnet comes up in init first, and the rescue shell brings the text back. |
 | Escape hatches | Every one of them needs a running init. A kernel that hangs before init can only be diagnosed after the fact. | Volume down held at init start (about 1.8 s; hold it once the Samsung logo is up, after sboot's own key combinations). `/etc/ztos/nosplash` (from TWRP or ssh; turns both stages off). `zboot.text=1` (a separate image: the command line is forced). `--revert` and rebuild. |
 | Init painting | `zboot-fb` fails, or `/dev/fb0` comes late | It waits up to 1 s, then exit 1 and the boot goes on. uniLoader's picture is still on the panel, and stage 1 paints at about 3 s. |
 | Decon without fbcon (not measured) | Something commits a black frame between decon's probe and init | At most about 1 s of black before init's paint. The fix would be in s9p-decon. |

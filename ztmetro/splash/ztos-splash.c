@@ -1,40 +1,28 @@
 /*
- * ztos-splash: the ztOS boot splash on the framebuffer.
+ * ztos-splash: the bigOS boot splash on the framebuffer.
  *
  * From early in the boot until the shell takes the display, the screen shows
- * the shell's own splash ("ztOS", thin, centred, in the user's theme) and,
- * below it, what systemd is starting right now as a `tree`:
+ * the bigOS wordmark ("big" in the light weight, "os" bold) centred in the
+ * user's theme, with three small pulsing dots underneath as a minimal loading
+ * animation. No service names, unit states or process trees are printed.
  *
- *	INIT
- *	├── systemd-udevd.service
- *	│   └── systemd-udevd
- *	└── ztoscsf-sensorhub.service      12 s
- *	    └── ztoscsf-sensorhub
- *
- * INIT is PID 1. Its children are the units with a start job running now
- * (ListJobs over systemd's private socket, which PID 1 opens before any unit
- * starts; JobNew/JobRemoved wake us up), in the order they started; under each
- * unit the processes of its control group, nested by parent. A unit whose job
- * ends stays dimmed for LINGER_MS, then goes; one that fails stays, in red.
- *
- * The logo is drawn once. Afterwards only the tree's rows that changed are
- * drawn again, at most FRAME_MS apart, and nothing at all while nothing
- * changes. The text console is unbound from the framebuffer while we draw and
- * bound again when we give the screen back for any reason other than the
- * shell taking it: a timeout, a stalled boot, an error, a stop. When the shell
- * takes the display we leave without drawing anything: the framebuffer keeps
- * our last frame until the shell's first one, which is the same logo in the
- * same place.
+ * The wordmark is drawn once. Only the small strip under it is repainted for
+ * the loading animation, at most FRAME_MS apart. The text console is unbound
+ * from the framebuffer while we draw and bound again when we give the screen
+ * back for any reason other than the shell taking it: a timeout, a stalled
+ * boot, an error, a stop. When the shell takes the display we leave without
+ * drawing anything: the framebuffer keeps our last frame until the shell's
+ * first one.
  *
  * Nothing waits for this program. Every failure before the hand-over ends it
  * quietly with the text console back on the screen.
  *
  * Two phases. Drawing: we own the screen, from the start until the shell
  * becomes DRM master. Publishing: the shell owns the screen; fb0 is closed and
- * never touched again, the console is never bound again, and the tree goes on
- * being written to /run/ztos-splash/tree for the shell to draw under its own
- * logo, until the shell creates /run/ztos-splash/done or the lifetime ends.
- * The tree is published from the start, so it is there when the shell comes.
+ * never touched again, the console is never bound again, and the legacy
+ * /run/ztos-splash/tree file continues to be written (not drawn by current
+ * bigOS shells) until the shell creates /run/ztos-splash/done or the lifetime
+ * ends.
  *
  *   ztos-splash                    the logo once on /dev/fb0, then leave
  *   ztos-splash --boot [opts]      the boot splash (ztos-splash.service)
@@ -84,7 +72,12 @@
 #define TREE_GAP	34.0	/* from the logo's baseline to the first row */
 #define MARGIN		24.0	/* left, right and bottom of the tree */
 #define GUIDE_PT	0.5	/* the tree's lines */
-#define FRAME_MS	125	/* at most 8 updates a second */
+#define FRAME_MS	100	/* loading animation: at most 10 updates a second */
+#define LOGO_GAP	26.0	/* from the wordmark's bottom to the dots' centre */
+#define ANIM_DOT_R	2.2
+#define ANIM_DOT_STEP	10.0
+#define ANIM_DOT_COUNT	3
+#define ANIM_H		16.0
 #define POLL_IDLE_MS	500	/* ListJobs when no job signal came */
 #define LINGER_MS	300	/* a finished unit, dimmed, before it goes */
 #define ELAPSED_MS	5000	/* a unit this long at it shows its seconds */
@@ -846,17 +839,20 @@ struct ctx {
 	int w, h;		/* points, as wlroots gives them to the shell */
 	bool light;
 	struct colours c;
-	double cw, text_h;	/* a monospace cell's width, a row's text height (points) */
-	double tree_top;	/* points */
+	double cw, text_h;	/* legacy tree layout metrics (points) */
+	double tree_top;	/* legacy tree publish geometry (points) */
 	int max_rows;
 	bool no_tree;
+	double logo_top;	/* points */
+	double anim_center;	/* points, centre of the loading dots */
 
 	struct fbdev *fb;	/* the screen, or */
 	cairo_surface_t *image;	/* a picture (png, raw) */
-	cairo_surface_t *strip;	/* one row, drawn before it is put */
+	cairo_surface_t *strip;	/* the loading animation strip */
+	int strip_h;		/* pixels */
 
 	struct row prev[MAX_ROWS];
-	int prev_n;		/* -1: nothing of the tree on the screen */
+	int prev_n;
 };
 
 static void set_grey(cairo_t *cr, double v) {
@@ -887,7 +883,7 @@ static PangoLayout *logo_layout(cairo_t *cr, const struct ctx *x) {
 	pango_font_description_set_absolute_size(desc, LOGO_PT * PANGO_SCALE);
 	pango_layout_set_font_description(layout, desc);
 	pango_font_description_free(desc);
-	pango_layout_set_text(layout, "ztOS", -1);
+	pango_layout_set_markup(layout, "big<b>os</b>", -1);
 	pango_layout_set_width(layout, (int)(x->w * PANGO_SCALE));
 	pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
 	pango_layout_set_alignment(layout, PANGO_ALIGN_CENTER);
@@ -929,7 +925,11 @@ static void ctx_layout(struct ctx *x, const struct prefs *p, int theme) {
 	PangoLayout *logo = logo_layout(cr, x);
 	int tw, th;
 	pango_layout_get_pixel_size(logo, &tw, &th);
-	double top = (x->h - th) / 2.0;
+	/* Centre the wordmark and its loading dots as one group. */
+	double top = (x->h - (th + LOGO_GAP)) / 2.0;
+	if (top < 0.0) top = 0.0;
+	x->logo_top = top;
+	x->anim_center = top + th + LOGO_GAP;
 	double baseline = pango_layout_get_baseline(logo) / (double)PANGO_SCALE;
 	g_object_unref(logo);
 	PangoLayout *cell = tree_layout(cr, "0000000000");
@@ -946,72 +946,37 @@ static void ctx_layout(struct ctx *x, const struct prefs *p, int theme) {
 	x->max_rows = rows < 0 ? 0 : rows > MAX_ROWS ? MAX_ROWS : rows;
 
 	if (x->strip) cairo_surface_destroy(x->strip);
-	x->strip = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, x->pw, (int)ceil(LINE_PT * s) + 2);
+	x->strip_h = (int)ceil(ANIM_H * s) + 2;
+	x->strip = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, x->pw, x->strip_h);
 	x->prev_n = -1;
 }
 
-static int row_px(const struct ctx *x, int i) {
-	return (int)lround((x->tree_top + i * LINE_PT) * x->scale);
-}
-
-/* One row of the tree, NULL: the row emptied. */
-static void paint_row(struct ctx *x, int i, const struct row *r) {
-	int y0 = row_px(x, i), rh = row_px(x, i + 1) - y0;
-	if (rh <= 0 || y0 >= x->ph) return;
+/* Minimal loading animation: three soft dots pulsing in a slow wave. */
+static void paint_loading(struct ctx *x, uint64_t now) {
+	if (!x->strip) return;
 	cairo_t *cr = cairo_create(x->strip);
 	set_grey(cr, x->c.bg);
 	cairo_paint(cr);
-	if (r) {
-		double s = x->scale, cw = x->cw * s;
-		int lw = (int)lround(GUIDE_PT * s);
-		if (lw < 1) lw = 1;
-		int ym = rh / 2 - lw / 2;
-		set_grey(cr, x->c.guide);
-		for (int k = 0; k < r->depth; k++) {
-			char g = r->guides[k];
-			double x0 = (MARGIN + k * 4 * x->cw) * s;
-			int xc = (int)lround(x0 + cw / 2) - lw / 2;
-			int arm = (int)lround(x0 + 2.75 * cw) - xc;
-			if (g == 'v' || g == 't') cairo_rectangle(cr, xc, 0, lw, rh);
-			if (g == 'l') cairo_rectangle(cr, xc, 0, lw, ym + lw);
-			if (g == 't' || g == 'l') cairo_rectangle(cr, xc, ym, arm, lw);
-		}
+	double s = x->scale;
+	cairo_scale(cr, s, s);
+	double t = (double)(now % 1350) / 1350.0;
+	for (int i = 0; i < ANIM_DOT_COUNT; i++) {
+		double phase = fmod(t + (double)i / ANIM_DOT_COUNT, 1.0);
+		double pulse = 0.5 + 0.5 * cos(2.0 * M_PI * phase);
+		double k = 0.22 + 0.78 * pulse * pulse;
+		double v = x->c.bg + (x->c.fg - x->c.bg) * k;
+		set_grey(cr, v);
+		double cx = x->w / 2.0 + (i - (ANIM_DOT_COUNT - 1) / 2.0) * ANIM_DOT_STEP;
+		double r = ANIM_DOT_R * (0.78 + 0.22 * pulse);
+		cairo_arc(cr, cx, ANIM_H / 2.0, r, 0, 2.0 * M_PI);
 		cairo_fill(cr);
-
-		cairo_scale(cr, s, s);
-		double tx = MARGIN + r->depth * 4 * x->cw, ty = (LINE_PT - x->text_h) / 2;
-		double right = x->w - MARGIN;
-		double fail[3] = { 0.898, 0.078, 0.0 };	/* Metro red, #E51400 */
-		if (r->suffix[0]) {
-			PangoLayout *sl = tree_layout(cr, r->suffix);
-			int sw, sh;
-			pango_layout_get_size(sl, &sw, &sh);
-			double w = sw / (double)PANGO_SCALE;
-			if (r->style == R_FAIL) cairo_set_source_rgb(cr, fail[0], fail[1], fail[2]);
-			else set_grey(cr, x->c.dim);
-			cairo_move_to(cr, right - w, ty);
-			pango_cairo_show_layout(cr, sl);
-			g_object_unref(sl);
-			right -= w + 2 * x->cw;
-		}
-		PangoLayout *tl = tree_layout(cr, r->text);
-		if (right > tx) pango_layout_set_width(tl, (int)((right - tx) * PANGO_SCALE));
-		pango_layout_set_ellipsize(tl, PANGO_ELLIPSIZE_END);
-		switch (r->style) {
-		case R_FAIL: cairo_set_source_rgb(cr, fail[0], fail[1], fail[2]); break;
-		case R_PROC: set_grey(cr, x->c.proc); break;
-		case R_DONE: case R_MORE: set_grey(cr, x->c.dim); break;
-		default: set_grey(cr, x->c.fg); break;
-		}
-		cairo_move_to(cr, tx, ty);
-		pango_cairo_show_layout(cr, tl);
-		g_object_unref(tl);
 	}
 	cairo_destroy(cr);
-	put(x, x->strip, y0, y0 + rh > x->ph ? x->ph - y0 : rh);
+	int y = (int)lround((x->anim_center - ANIM_H / 2.0) * s);
+	put(x, x->strip, y, x->strip_h);
 }
 
-/* The whole screen: background and logo. The tree is drawn after. */
+/* The whole screen: background and wordmark. The loading dots are drawn after. */
 static void paint_full(struct ctx *x) {
 	cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, x->pw, x->ph);
 	cairo_t *cr = cairo_create(s);
@@ -1020,41 +985,13 @@ static void paint_full(struct ctx *x) {
 	cairo_scale(cr, x->scale, x->scale);
 	set_grey(cr, x->c.fg);
 	PangoLayout *logo = logo_layout(cr, x);
-	int tw, th;
-	pango_layout_get_pixel_size(logo, &tw, &th);
-	cairo_move_to(cr, 0, (x->h - th) / 2.0);	/* draw_text: y += (box_h - th) / 2 */
+	cairo_move_to(cr, 0, x->logo_top);
 	pango_cairo_show_layout(cr, logo);
 	g_object_unref(logo);
 	cairo_destroy(cr);
 	put(x, s, 0, x->ph);
 	cairo_surface_destroy(s);
 	x->prev_n = -1;
-}
-
-/* The rows that differ from what is on the screen; true if any did. */
-static bool paint_rows(struct ctx *x, const struct row *rows, int n) {
-	if (x->no_tree) return false;
-	bool any = false;
-	int upto = n > x->prev_n ? n : x->prev_n;
-	for (int i = 0; i < upto; i++) {
-		if (i >= n) {
-			paint_row(x, i, NULL);
-		} else if (i >= x->prev_n || memcmp(&rows[i], &x->prev[i], sizeof(rows[i])) != 0) {
-			paint_row(x, i, &rows[i]);
-		} else {
-			continue;
-		}
-		any = true;
-	}
-	memcpy(x->prev, rows, sizeof(rows[0]) * (size_t)n);
-	x->prev_n = n;
-	return any;
-}
-
-static bool paint_tree(struct ctx *x, uint64_t now) {
-	struct row rows[MAX_ROWS];
-	int n = build_rows(rows, x->max_rows, now);
-	return paint_rows(x, rows, n);
 }
 
 /* ---- the tree for the shell: /run/ztos-splash/tree --------------------------
@@ -1345,14 +1282,14 @@ static int run_screen(const struct opts *o) {
 	if (drawing) {
 		console_off();
 		paint_full(&x);
-		paint_rows(&x, rows, nrows);
+		if (!x.no_tree) paint_loading(&x, now_ms());
 		/* show the fbdev's buffer if nothing has yet (no fbcon: no modeset);
 		 * refused, harmlessly, while another process is DRM master */
 		ioctl(fb.fd, FBIOPAN_DISPLAY, &fb.v);
 	}
-	say("%s %dx%d after %u ms: scale %.2f, %s theme, %d rows for the tree, user %s",
+	say("%s %dx%d after %u ms: scale %.2f, %s theme, loading animation, user %s",
 		drawing ? "drawing on" : "publishing only, for", pw, ph, (unsigned)(now_ms() - start),
-		x.scale, x.light ? "light" : "dark", x.max_rows, w.user[0] ? w.user : "(none)");
+		x.scale, x.light ? "light" : "dark", w.user[0] ? w.user : "(none)");
 
 	last_change = now_ms();
 	uint64_t next_check = 0, next_prefs = now_ms() + 1000, last_frame = 0, handed_at = 0;
@@ -1433,7 +1370,7 @@ static int run_screen(const struct opts *o) {
 		if (now - last_frame >= FRAME_MS) {
 			last_frame = now;
 			nrows = build_rows(rows, x.max_rows, now);
-			if (drawing) paint_rows(&x, rows, nrows);
+			if (drawing && !x.no_tree) paint_loading(&x, now);
 			publish(&x, rows, nrows);
 		}
 
@@ -1505,7 +1442,11 @@ static int run_once(const struct opts *o) {
 		}
 	}
 	paint_full(&x);
-	paint_tree(&x, now_ms());
+	if (!x.no_tree) {
+		/* --demo T --png F: show the animation phase at T, not wall time. */
+		uint64_t frame_at = o->demo ? (uint64_t)(o->demo_s * 1000.0) : now_ms();
+		paint_loading(&x, frame_at);
+	}
 
 	int status = 0;
 	if (o->mode == M_PNG) {

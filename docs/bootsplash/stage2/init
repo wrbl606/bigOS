@@ -35,7 +35,7 @@ arg() {
 
 # --- splash (docs/bootsplash/STAGE2.md) ---------------------------------------
 # The kernel keeps fbcon off the screen (fbcon=map:9) and uniLoader has drawn
-# the ztOS logo already. Here the same picture goes into the display driver's
+# the bigOS wordmark already. Here the same picture goes into the display driver's
 # own buffer, which userspace's splash then draws its tree into, and once the
 # root is mounted the user's theme replaces it if it is the other one. The text
 # comes back, with the whole log so far, when volume down is held now, with
