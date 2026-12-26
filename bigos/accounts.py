@@ -220,6 +220,22 @@ def shell_uid(root: str | Path | None = None) -> int:
         return SHELL_UID
 
 
+def shell_gid(root: str | Path | None = None) -> int:
+    try:
+        accounts = load_accounts(paths.under(root, paths.ACCOUNTS_FILE))
+        return int(accounts["shell"]["gid"])
+    except Exception:
+        conf = paths.under(root, "etc/ztos/user.conf")
+        if conf.exists():
+            for line in conf.read_text().splitlines():
+                if line.startswith("ZTOS_GID="):
+                    try:
+                        return int(line.split("=", 1)[1].strip())
+                    except ValueError:
+                        pass
+        return SHELL_UID
+
+
 def app_system_name(uid: int) -> str:
     """Short passwd/group name for a dedicated app UID (systemd needs one)."""
     return f"bigos-app-{int(uid)}"

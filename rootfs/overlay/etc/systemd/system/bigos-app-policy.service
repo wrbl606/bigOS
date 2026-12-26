@@ -1,0 +1,27 @@
+[Unit]
+Description=bigOS launcher policy (only sandboxed bigOS apps; dev terminal in dev)
+After=local-fs.target
+Before=greetd.service
+ConditionPathExists=/usr/local/bin/bigos-app-policy
+
+[Service]
+Type=oneshot
+Environment=PYTHONPATH=/usr/local/lib
+ExecStart=/usr/local/bin/bigos-app-policy sync
+RemainAfterExit=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectSystem=strict
+ReadWritePaths=/usr/local/share/applications
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+UMask=0022
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

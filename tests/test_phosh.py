@@ -22,10 +22,18 @@ class PhoshDefaultSessionTests(unittest.TestCase):
                      "xdg-desktop-portal-phosh", "gnome-session"):
             self.assertIn(name, phosh_pkgs)
         apps = (ROOT / "os/packages/phosh-apps").read_text()
-        for name in ("gnome-text-editor", "gnome-console", "gnome-calculator",
-                     "gnome-clocks", "gnome-calendar", "gnome-weather",
-                     "gnome-maps", "gnome-music", "loupe", "gnome-system-monitor"):
+        for name in ("gnome-text-editor", "gnome-calculator", "gnome-clocks",
+                     "gnome-weather", "loupe"):
             self.assertIn(name, apps)
+        for removed in ("gnome-console", "gnome-calendar", "gnome-maps",
+                        "gnome-music", "gnome-system-monitor"):
+            self.assertNotIn(removed, apps)
+        dev = (ROOT / "os/packages/dev").read_text()
+        self.assertIn("gnome-console", dev)
+        common = (ROOT / "os/packages/common").read_text()
+        self.assertIn("gtk4", common)
+        for removed in ("gnome-terminal", "mpv"):
+            self.assertNotIn(removed, common)
         for hidden in ("cmake-gui.desktop", "qv4l2.desktop", "qvidcap.desktop",
                        "lstopo.desktop", "vim.desktop",
                        "org.freedesktop.IBus.Setup.desktop"):

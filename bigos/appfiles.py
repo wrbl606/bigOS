@@ -91,23 +91,46 @@ def slot_host_dir(app_id: str, slot_id: str, root: str | Path = "/") -> Path:
 
 
 def ensure_slot_dir(app_id: str, slot_id: str, root: str | Path = "/") -> Path:
-    """Create/validate the root-owned host import directory for a slot."""
+    """Validate/create the host import directory for a slot.
+
+    The storage root and per-app directories are created by bigos-appctl
+    install.  The shell user owns the per-app/per-slot directories and can
+    add or remove files without sudo; the sandbox still only sees a read-only
+    bind mount.
+    """
     slot_dir = slot_host_dir(app_id, slot_id, root)
     app_dir = slot_dir.parent
     app_files_dir = app_dir.parent
+    euid = os.geteuid()
+    shell_uid = accounts.shell_uid(root)
+    shell_gid = accounts.shell_gid(root)
     for directory in (app_files_dir, app_dir, slot_dir):
         if directory.is_symlink():
             raise FileImportError(f"refusing symlink in import storage path: {directory}")
-        directory.mkdir(parents=True, exist_ok=True)
+        if not directory.exists():
+            try:
+                directory.mkdir(mode=0o755)
+            except OSError as exc:
+                if directory == app_files_dir:
+                    raise FileImportError(
+                        f"file slot storage {app_files_dir} is missing; reinstall the app with bigos-appctl"
+                    ) from exc
+                raise FileImportError(f"cannot create import directory {directory}: {exc}") from exc
         if not directory.is_dir():
             raise FileImportError(f"import storage path is not a directory: {directory}")
-    if os.geteuid() == 0:
-        for directory in (app_files_dir, app_dir, slot_dir):
-            os.chown(directory, 0, 0)
+        if euid == 0:
+            if directory == app_files_dir:
+                os.chown(directory, 0, 0)
+            else:
+                os.chown(directory, shell_uid, shell_gid)
             os.chmod(directory, 0o755)
-    else:
-        for directory in (app_files_dir, app_dir, slot_dir):
+        elif directory.stat().st_uid == euid:
             os.chmod(directory, 0o755)
+    if euid != 0 and not os.access(slot_dir, os.W_OK):
+        raise FileImportError(
+            f"slot directory is not writable by the current user: {slot_dir}; "
+            "reinstall the app with bigos-appctl"
+        )
     return slot_dir
 
 
@@ -177,7 +200,7 @@ def _preflight_source(src: Path, slot: manifest_mod.FileSlot, slot_dir: Path,
     return name, dest, st, mime
 
 
-def _atomic_copy_readonly(src: Path, dest: Path, slot_dir: Path) -> int:
+def _atomic_copy_readonly(src: Path, dest: Path, slot_dir: Path, owner: tuple[int, int] | None = None) -> int:
     try:
         src_fd = os.open(src, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
     except OSError as exc:
@@ -198,8 +221,8 @@ def _atomic_copy_readonly(src: Path, dest: Path, slot_dir: Path) -> int:
                 writer.write(chunk)
             writer.flush()
             os.fsync(writer.fileno())
-        if os.geteuid() == 0:
-            os.chown(tmp_name, 0, 0)
+        if os.geteuid() == 0 and owner is not None:
+            os.chown(tmp_name, owner[0], owner[1])
         os.chmod(tmp_name, 0o444)
         os.replace(tmp_name, dest)
         tmp_name = None
@@ -282,10 +305,12 @@ def add_files(
         name, dest, st, mime = _preflight_source(src, slot, slot_dir, mode, replace, seen)
         tasks.append((src, name, dest, st, mime))
 
+    copy_owner = ((accounts.shell_uid(root), accounts.shell_gid(root))
+                  if os.geteuid() == 0 else None)
     added = []
     for src, name, dest, st, mime in tasks:
         if mode == "copy":
-            size = _atomic_copy_readonly(src, dest, slot_dir)
+            size = _atomic_copy_readonly(src, dest, slot_dir, owner=copy_owner)
         else:
             size = _atomic_hardlink(src, dest, slot_dir, st)
         added.append({
@@ -417,8 +442,8 @@ def main(argv: list[str] | None = None) -> int:
 
     ns = parser.parse_args(argv)
     try:
-        if ns.cmd in ("add", "remove") and os.geteuid() != 0 and ns.root == "/":
-            raise FileImportError("must run as root (use sudo)")
+        # File slots are user-level functionality: the shell user owns the
+        # per-app import directories and bigos-app-files needs no sudo.
         if ns.cmd == "add":
             result = add_files(ns.app_id, ns.files, mode=ns.mode, slot_id=ns.slot,
                                replace=ns.replace, root=ns.root,

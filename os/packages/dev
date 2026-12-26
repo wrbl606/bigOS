@@ -8,3 +8,5 @@ sysprof
 libinput-tools
 evtest
 evemu
+# terminal app allowed to launch unsandboxed in dev only
+gnome-console

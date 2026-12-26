@@ -38,13 +38,18 @@ these declarations.
 
 ## Host storage and sandbox mount
 
-Files live in a root-owned directory outside the app's writable `/data` tree:
+Files live in a storage tree outside the app's writable `/data` tree:
 
 ```text
 /var/lib/bigos/app-files/<app_id>/<slot_id>/
 ```
 
-`bigos-appctl install` creates the slot directory (root:root, mode 0755).
+The storage root `/var/lib/bigos/app-files` is root-owned so users cannot
+invent app slots. `bigos-appctl install` creates each per-app and per-slot
+directory owned by the shell user (mode 0755), so `bigos-app-files` is a
+regular user-level CLI and needs no sudo. Files are copied as 0444 owned by
+the shell user, or hard-linked from a shell-user-readable source; the sandbox
+still sees only the read-only mount.
 `sandbox.plan_sandbox()` mounts it inside the sandbox read-only at the
 manifest's `directory`:
 
@@ -58,23 +63,22 @@ The app has no host path access; only the read-only mount is visible.
 
 ## CLI: `bigos-app-files`
 
-Run as root (for example through `sudo`):
+Run as the normal shell user (no sudo needed):
 
 ```sh
-# Copy files (default). Source may be any regular file accepted by the slot;
-# destination files are root-owned 0444 copies.
-sudo bigos-app-files add com.bigos.music ~/Music/01\ -\ BigOS\ Dawn.ogg
+# Copy files (default). Source may be any regular file accepted by the slot.
+bigos-app-files add com.bigos.music ~/Music/01\ -\ BigOS\ Dawn.ogg
 
 # Zero-copy hard link. Requires the same filesystem and a source readable by
 # the app UID (world-read bit; typical 0644 files work).
-sudo bigos-app-files add --mode link com.bigos.music ~/Music/02\ -\ BigOS\ Pulse.flac
+bigos-app-files add --mode link com.bigos.music ~/Music/02\ -\ BigOS\ Pulse.flac
 
 # Choose a slot when an app declares several; overwrite an existing name.
-sudo bigos-app-files add --slot music --replace com.bigos.music song.wav
+bigos-app-files add --slot music --replace com.bigos.music song.wav
 
 # Inspect slots and files, or remove imported names.
-sudo bigos-app-files list com.bigos.music
-sudo bigos-app-files remove com.bigos.music song.wav
+bigos-app-files list com.bigos.music
+bigos-app-files remove com.bigos.music song.wav
 ```
 
 Safety rules:

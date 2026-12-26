@@ -12,9 +12,9 @@ A small sandboxed music player for bigOS (Phosh and DenialWM).
 The app ships no host filesystem access. Add tracks from the host with:
 
 ```sh
-sudo bigos-app-files add com.bigos.music ~/Music/SomeTrack.ogg
+bigos-app-files add com.bigos.music ~/Music/SomeTrack.ogg
 # or zero-copy hard link (same filesystem, source readable by the app UID):
-sudo bigos-app-files add --mode link com.bigos.music ~/Music/SomeTrack.flac
+bigos-app-files add --mode link com.bigos.music ~/Music/SomeTrack.flac
 ```
 
 Build and install the signed bundle:

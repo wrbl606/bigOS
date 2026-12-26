@@ -392,7 +392,6 @@ rm -rf "$R/usr/src/ztmetro"; mkdir -p "$R/usr/src"
 cpin "$SRC/ztmetro" "$R/usr/src/ztmetro"
 rm -rf "$R/usr/src/ztmetro/ref"
 ch sh -c 'cd /usr/src/ztmetro && make clean >/dev/null 2>&1; make -j"$(nproc)" install-system'
-ch sh -c 'cd /usr/src/ztmetro && make install-browser'
 ch sh -c 'cd /usr/src/ztmetro && make clean >/dev/null 2>&1' || true
 # Sources are build-only; keep them out of shipped images.
 rm -rf "$R/usr/src/ztmetro"
@@ -563,7 +562,8 @@ step "turning on ztOS's services and profile gates"
 # (zrnperfd: the CPU and GPU clocks from ztOSIAL's Perf1; without it the
 # GPU rests at its lowest step and ztMETRO lags)
 for u in greetd NetworkManager systemd-resolved systemd-pstore ztos-pstore-keep ztoscoru \
-		ztos-iald zrnperfd zrn-passcoded bigos-firstboot bigos-hwguard bigos-updated; do
+		ztos-iald zrnperfd zrn-passcoded bigos-firstboot bigos-hwguard bigos-updated \
+		bigos-app-policy; do
 	ch systemctl enable "$u" > /dev/null 2>&1 || true
 done
 # User units for the shell session; enable them globally, but only for the
@@ -653,12 +653,23 @@ os.chown(state, uid, uid)
 os.chmod(state, 0o700)
 bundle = f'/usr/lib/bigos/apps/{aid}'
 man = json.load(open(f'{bundle}/manifest.json'))
+shell_uid = accounts.shell_uid()
+shell_gid = accounts.shell_gid()
+for slot in man.get('files', []):
+    slot_dir = paths.under('/', f"{paths.APP_FILES}/{aid}/{slot['id']}")
+    app_files_dir = slot_dir.parent.parent
+    for directory in (app_files_dir, slot_dir.parent, slot_dir):
+        directory.mkdir(parents=True, exist_ok=True)
+        os.chown(directory, 0, 0) if directory == app_files_dir else os.chown(directory, shell_uid, shell_gid)
+        os.chmod(directory, 0o755)
 dropin = paths.under('/', f'etc/systemd/system/bigos-app@{aid}.service.d/user.conf')
 dropin.parent.mkdir(parents=True, exist_ok=True)
 lines = ['[Service]', f'User={uid}', f'Group={uid}',
          f'RuntimeDirectory=bigos-app-{aid}', 'RuntimeDirectoryMode=0700']
 if 'display.window' in man.get('capabilities', []):
-    lines.append(f'BindPaths=/run/user/{accounts.shell_uid()}/wayland-0:/run/bigos-app-{aid}/wayland-0')
+    lines.append(f'BindPaths=/run/user/{shell_uid}/wayland-0:/run/bigos-app-{aid}/wayland-0')
+if any(cap in man.get('capabilities', []) for cap in ('audio.playback', 'audio.capture', 'microphone')):
+    lines.append(f'BindPaths=/run/user/{shell_uid}/pipewire-0:/run/bigos-app-{aid}/pipewire-0')
 dropin.write_text('\n'.join(lines) + '\n')
 os.chmod(dropin, 0o644)
 # signed bundle metadata -> local XDG app list and icons
@@ -682,6 +693,10 @@ for src_rel, dst_rel, suffixes in (
 PYAPP
 	done
 fi
+
+step "applying bigOS launcher policy"
+ch /usr/local/bin/bigos-app-policy sync --root / > /dev/null
+ch update-desktop-database /usr/share/applications /usr/local/share/applications > /dev/null 2>&1 || true
 
 if [ "$OUTPUT" = tar ]; then
 	if [ "$TARGET" = gsi ]; then

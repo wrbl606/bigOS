@@ -67,6 +67,7 @@ gst-plugin-pipewire
 
 # Flutter Linux GTK embedder runtime (official embedder; no flutter-pi/EmbeddedLinux)
 gtk3
+gtk4
 glib2
 libepoxy
 mesa-utils
@@ -81,9 +82,6 @@ wayland freetype2 harfbuzz fontconfig libpng libglvnd
 python-cryptography
 libsodium openssl sqlite zlib curl systemd-libs
 
-# media worker (Level 1): headless playback in its own UID/sandbox
+# media worker / sandboxed music player: Python GStreamer bindings
 python
-mpv
-
-# CLI utilities
-gnome-terminal
+gst-python

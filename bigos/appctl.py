@@ -16,7 +16,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from . import accounts, manifest as manifest_mod, paths
+from . import accounts, appdesktop, manifest as manifest_mod, paths
 
 
 class InstallError(RuntimeError):
@@ -91,6 +91,7 @@ def install_bundle(bundle_src: str | Path, manifest_path: str | Path | None,
                 os.chmod(fp, 0o555 if mode & 0o111 else 0o444)
         os.chmod(dest, 0o555)
         _install_bundle_metadata(dest, root)
+        appdesktop.sync_desktop_entries(root)
     # Bind the systemd instance to this app's dedicated numeric UID/GID and
     # its private runtime directory. A Wayland client gets the socket bound
     # into that private directory because /run/user/<shell> is 0700.
@@ -123,13 +124,21 @@ def install_bundle(bundle_src: str | Path, manifest_path: str | Path | None,
     # Root-owned import directories for manifest-declared files. They live
     # outside the app's writable /data so the sandbox can only see them via
     # the read-only bind in plan_sandbox().
+    shell_uid = accounts.shell_uid(root)
+    shell_gid = accounts.shell_gid(root)
     for slot in man.files:
         import_dir = paths.under(root, f"{paths.APP_FILES}/{man.app_id}/{slot.id}")
         app_files_dir = import_dir.parent.parent
         for directory in (app_files_dir, import_dir.parent, import_dir):
             directory.mkdir(parents=True, exist_ok=True)
             if os.geteuid() == 0:
-                os.chown(directory, 0, 0)
+                # The storage root stays root-owned so users cannot invent app
+                # slots; the per-app and per-slot directories belong to the
+                # shell user so bigos-app-files needs no sudo.
+                if directory == app_files_dir:
+                    os.chown(directory, 0, 0)
+                else:
+                    os.chown(directory, shell_uid, shell_gid)
             os.chmod(directory, 0o755)
     (state / ".bigos-state.json").write_text(json.dumps({
         "app_id": man.app_id, "uid": uid, "mode": "0700",

@@ -1,14 +1,10 @@
-# Curated everyday apps for the default Phosh session.
-# Calls/Chatty/Contacts stay out until the ModemManager/telephony bridge is
-# ready; camera apps stay out until the S9 camera is supported; Software is
-# intentionally omitted because bigOS ships its own signed updater.
+# Packages providing binaries/assets for signed sandboxed bigOS app bundles
+# (Calculator, Clocks, Text Editor, Image Viewer, Weather).  Their unsandboxed
+# desktop entries are hidden by bigos-app-policy; users launch the sandboxed
+# bundles.  Unsandboxed user-level apps (Music, Maps, Calendar, System Monitor,
+# terminal) are intentionally not installed; the terminal is dev-only.
 gnome-text-editor
-gnome-console
 gnome-calculator
 gnome-clocks
-gnome-calendar
 gnome-weather
-gnome-maps
-gnome-music
 loupe
-gnome-system-monitor

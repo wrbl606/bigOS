@@ -28,11 +28,12 @@ scale 4 (360x740 logical, matching ztMETRO's automatic phone density),
 XWayland off.
 
 Phosh packages are listed in `os/packages/phosh` and installed in both dev and
-prod images. `os/packages/phosh-apps` adds the curated daily-driver set
-(Text Editor, Console, Calculator, Clocks, Calendar, Weather, Maps, Music,
-Loupe, System Monitor). Dev GUI tools (`cmake-gui`, `qv4l2`, `qvidcap`,
-`lstopo`, `vim`, IBus setup) are shadowed with `NoDisplay=true` entries under
-`/usr/local/share/applications` so they stay out of the app grid. Phosh 0.59 provides its own built-in Polkit authentication agent
+prod images. `os/packages/phosh-apps` keeps only the upstream packages whose
+binaries/assets feed the signed sandboxed bigOS bundles (Calculator, Clocks,
+Text Editor, Image Viewer, Weather); unsandboxed user-level apps are not
+installed. Only signed bigOS app bundles are visible in the launcher, plus
+`org.gnome.Console.desktop` in the dev profile; see `docs/APP_POLICY.md`.
+Phosh 0.59 provides its own built-in Polkit authentication agent
 (`phosh-polkit-auth-agent`); no external polkit-gnome agent is required.
 
 ## Lock screen / first boot
