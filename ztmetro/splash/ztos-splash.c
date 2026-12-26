@@ -3,8 +3,9 @@
  *
  * From early in the boot until the shell takes the display, the screen shows
  * the bigOS wordmark ("big" in the light weight, "os" bold) centred in the
- * user's theme, with three small pulsing dots underneath as a minimal loading
- * animation. No service names, unit states or process trees are printed.
+ * user's theme, with a small continuously looping squiggly line underneath,
+ * fading at both trails, as a minimal loading animation. No service names,
+ * unit states or process trees are printed.
  *
  * The wordmark is drawn once. Only the small strip under it is repainted for
  * the loading animation, at most FRAME_MS apart. The text console is unbound
@@ -74,10 +75,12 @@
 #define GUIDE_PT	0.5	/* the tree's lines */
 #define FRAME_MS	100	/* loading animation: at most 10 updates a second */
 #define LOGO_GAP	26.0	/* from the wordmark's bottom to the dots' centre */
-#define ANIM_DOT_R	2.2
-#define ANIM_DOT_STEP	10.0
-#define ANIM_DOT_COUNT	3
 #define ANIM_H		16.0
+#define ANIM_WIDTH	48.0	/* three full squiggle wavelengths */
+#define ANIM_WAVELENGTH	16.0
+#define ANIM_AMP	3.0
+#define ANIM_LINE	1.6
+#define ANIM_PERIOD_MS	900.0	/* one wavelength travels per loop */
 #define POLL_IDLE_MS	500	/* ListJobs when no job signal came */
 #define LINGER_MS	300	/* a finished unit, dimmed, before it goes */
 #define ELAPSED_MS	5000	/* a unit this long at it shows its seconds */
@@ -844,7 +847,7 @@ struct ctx {
 	int max_rows;
 	bool no_tree;
 	double logo_top;	/* points */
-	double anim_center;	/* points, centre of the loading dots */
+	double anim_center;	/* points, centre of the loading squiggle */
 
 	struct fbdev *fb;	/* the screen, or */
 	cairo_surface_t *image;	/* a picture (png, raw) */
@@ -951,7 +954,8 @@ static void ctx_layout(struct ctx *x, const struct prefs *p, int theme) {
 	x->prev_n = -1;
 }
 
-/* Minimal loading animation: three soft dots pulsing in a slow wave. */
+/* Minimal loading animation: a looping sine squiggle fading at both trails.
+ * The phase wraps over one wavelength, so the loop is seamless forever. */
 static void paint_loading(struct ctx *x, uint64_t now) {
 	if (!x->strip) return;
 	cairo_t *cr = cairo_create(x->strip);
@@ -959,18 +963,32 @@ static void paint_loading(struct ctx *x, uint64_t now) {
 	cairo_paint(cr);
 	double s = x->scale;
 	cairo_scale(cr, s, s);
-	double t = (double)(now % 1350) / 1350.0;
-	for (int i = 0; i < ANIM_DOT_COUNT; i++) {
-		double phase = fmod(t + (double)i / ANIM_DOT_COUNT, 1.0);
-		double pulse = 0.5 + 0.5 * cos(2.0 * M_PI * phase);
-		double k = 0.22 + 0.78 * pulse * pulse;
-		double v = x->c.bg + (x->c.fg - x->c.bg) * k;
-		set_grey(cr, v);
-		double cx = x->w / 2.0 + (i - (ANIM_DOT_COUNT - 1) / 2.0) * ANIM_DOT_STEP;
-		double r = ANIM_DOT_R * (0.78 + 0.22 * pulse);
-		cairo_arc(cr, cx, ANIM_H / 2.0, r, 0, 2.0 * M_PI);
-		cairo_fill(cr);
+	double x0 = (x->w - ANIM_WIDTH) / 2.0;
+	double x1 = x0 + ANIM_WIDTH;
+	double cy = ANIM_H / 2.0;
+	double phase = fmod((double)now / ANIM_PERIOD_MS, 1.0);
+	double v = x->c.fg;
+	cairo_pattern_t *fade = cairo_pattern_create_linear(x0, 0.0, x1, 0.0);
+	cairo_pattern_add_color_stop_rgba(fade, 0.0, v, v, v, 0.0);
+	cairo_pattern_add_color_stop_rgba(fade, 0.14, v, v, v, 0.35);
+	cairo_pattern_add_color_stop_rgba(fade, 0.5, v, v, v, 0.95);
+	cairo_pattern_add_color_stop_rgba(fade, 0.86, v, v, v, 0.35);
+	cairo_pattern_add_color_stop_rgba(fade, 1.0, v, v, v, 0.0);
+	cairo_set_source(cr, fade);
+	cairo_set_line_width(cr, ANIM_LINE);
+	cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+	cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+	int steps = (int)(ANIM_WIDTH / 0.75);
+	for (int i = 0; i <= steps; i++) {
+		double t = (double)i / steps;
+		double px = x0 + (x1 - x0) * t;
+		double angle = 2.0 * M_PI * ((px - x0) / ANIM_WAVELENGTH - phase);
+		double py = cy + ANIM_AMP * sin(angle);
+		if (i == 0) cairo_move_to(cr, px, py);
+		else cairo_line_to(cr, px, py);
 	}
+	cairo_stroke(cr);
+	cairo_pattern_destroy(fade);
 	cairo_destroy(cr);
 	int y = (int)lround((x->anim_center - ANIM_H / 2.0) * s);
 	put(x, x->strip, y, x->strip_h);

@@ -2,19 +2,20 @@
 
 From the bootloader until the shell's splash is dismissed, the screen shows
 the bigOS wordmark — `big` in the light weight, `os` bold — and a minimal
-loading animation beneath it: three soft dots pulsing in a slow wave. No
-service names, unit states or process trees are shown, and there is no text
-log anywhere in a normal boot.
+loading animation beneath it: a small squiggly line scrolling continuously,
+fading at both trails. It loops seamlessly forever. No service names, unit
+states or process trees are shown, and there is no text log anywhere in a
+normal boot.
 
 ```
                  bigos
-                  • · ·
+                 〰〰〰
 ```
 
 | Stage | Covers | Who draws | Where |
 |---|---|---|---|
 | 2 | uniLoader until systemd (0 to about 2.6 s): the wordmark | uniLoader, then initramfs/init | a new boot image: [STAGE2.md](STAGE2.md) |
-| 1 | systemd's first batch (about 3.0 s) until the shell becomes DRM master (about 12 s): wordmark and loading dots | `ztos-splash --boot` on `/dev/fb0` | `ztmetro/splash/`, `ztos-splash.service` |
+| 1 | systemd's first batch (about 3.0 s) until the shell becomes DRM master (about 12 s): wordmark and loading squiggle | `ztos-splash --boot` on `/dev/fb0` | `ztmetro/splash/`, `ztos-splash.service` |
 | 1.5 | the shell's own splash (about 12 to 27 s) | the shell; the legacy `/run/ztos-splash/tree` file remains available | Phosh/Denial just create `/run/ztos-splash/done` |
 
 Measured on the S9 (boot of 2026-11-19, stage 1 only):
@@ -37,9 +38,9 @@ Measured on the S9 (boot of 2026-11-19, stage 1 only):
 - the program owns `/dev/fb0` (fbdev mmap; it never opens `/dev/dri`)
 - it unbinds fbcon and records that in `/run/ztos-splash.state`
 - it paints the wordmark once (light `big`, bold `os`), centred as one group
-  with the loading dots, in the user's theme (`theme` and `style` from the
+  with the loading squiggle, in the user's theme (`theme` and `style` from the
   greetd user's `~/.config/ztmetro/config`)
-- it repaints only the small loading-dots strip, at most every 100 ms
+- it repaints only the small squiggle strip, at most every 100 ms
 
 **Hand-over.** The program checks every 250 ms. It hands over when either of
 these is true:
@@ -263,7 +264,7 @@ Without touching the screen:
 ```sh
 sudo ztos-splash --png /tmp/live.png                 # the live splash
 ztos-splash --demo 7 --png /tmp/d.png                # the recorded boot, 7 s in
-ztos-splash --png /tmp/s.png --no-tree               # wordmark alone, no loading dots
+ztos-splash --png /tmp/s.png --no-tree               # wordmark alone, no loading animation
 ```
 
 For the shell's side, without a reboot:
@@ -325,7 +326,7 @@ while the state file exists.
 | `--size WxH` | the size for PNG and raw output |
 | `--fb DEV` | the framebuffer device |
 | `--user NAME` | take the config of this user, not the greetd user |
-| `--no-tree` | the wordmark alone (no loading dots) |
+| `--no-tree` | the wordmark alone (no loading animation) |
 | `--timeout S` | drawing-phase limit (120) |
 | `--stall S` | drawing-phase limit (60) |
 | `--lifetime S` | limit for both phases (300) |
