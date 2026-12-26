@@ -272,13 +272,13 @@ class PerfBridge:
 
     def _current_shell(self) -> tuple[int, str]:
         now = time.monotonic()
-        # Reuse the cached shell between scans while its process name still
-        # matches; a full /proc walk twice a second is far too costly on the
-        # capped little cores. Still rescan every 2 s to notice a session
-        # switch between two live shells.
+        # Reuse the cached shell while its process name still matches; a /proc
+        # walk is far too costly on the capped little cores. A session switch
+        # ends the old shell first, so the mismatch triggers a fresh scan; the
+        # slow periodic rescan only covers two live shells during a race.
         if (
             self.shell_pid
-            and now - self.shell_checked < 2.0
+            and now - self.shell_checked < 30.0
             and _proc_comm(self.proc_root, self.shell_pid) == self.shell_name
         ):
             return self.shell_pid, self.shell_name
