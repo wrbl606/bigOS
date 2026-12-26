@@ -7,13 +7,14 @@ capabilities which the launcher maps to fixed, reviewed sandbox/portal rules.
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from . import accounts
@@ -63,9 +64,103 @@ FORBIDDEN_BUS_NAMES = {
 FORBIDDEN_CAPABILITY_TEXT = ("--talk=", "--call=", "--own=", "--system-bus", "--filter")
 APP_ID_RE = accounts.APP_ID_RE
 
+# Manifest-declared in-sandbox file directories. The system layer creates a
+# root-owned read-only import directory for each slot; the CLI copies or links
+# only files matching `accept` into it.
+FILE_SLOT_ID_RE = re.compile(r"^[a-z][a-z0-9._-]{0,31}$")
+FILE_ACCESS_MODES = ("read-only",)
+FILE_SLOT_KEYS = frozenset({"id", "directory", "access", "accept"})
+RESERVED_SANDBOX_PATHS = (
+    "/app", "/usr", "/lib", "/lib64", "/bin", "/etc", "/proc", "/dev",
+    "/sys", "/tmp", "/run", "/data",
+)
+
 
 class ManifestError(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class FileSlot:
+    """One manifest-declared read-only file landing directory in a sandbox."""
+    id: str
+    directory: str
+    access: str
+    accept: tuple[str, ...]
+
+    def accepts(self, filename: str, mime_type: str | None) -> bool:
+        name = filename.lower()
+        mime = (mime_type or "").lower()
+        for raw in self.accept:
+            pattern = raw.lower()
+            if "/" in pattern:
+                if mime and fnmatch.fnmatch(mime, pattern):
+                    return True
+            elif pattern.startswith("."):
+                if name.endswith(pattern):
+                    return True
+            elif fnmatch.fnmatch(name, pattern):
+                return True
+        return False
+
+
+def _parse_file_slots(obj: dict[str, Any]) -> tuple[FileSlot, ...]:
+    raw = obj.get("files")
+    if raw is None:
+        return ()
+    if isinstance(raw, dict):
+        raw = [raw]
+    if not isinstance(raw, list):
+        raise ManifestError("manifest.files must be a list of file slots")
+    slots: list[FileSlot] = []
+    seen_ids: set[str] = set()
+    seen_dirs: set[str] = set()
+    for index, item in enumerate(raw):
+        where = f"manifest.files[{index}]"
+        if not isinstance(item, dict):
+            raise ManifestError(f"{where} must be an object")
+        unknown = set(item) - FILE_SLOT_KEYS
+        if unknown:
+            raise ManifestError(f"{where} has unknown fields: {', '.join(sorted(unknown))}")
+        slot_id = item.get("id")
+        if not isinstance(slot_id, str) or not FILE_SLOT_ID_RE.fullmatch(slot_id):
+            raise ManifestError(f"{where}.id is missing or invalid")
+        if slot_id in seen_ids:
+            raise ManifestError(f"duplicate file slot id {slot_id!r}")
+        seen_ids.add(slot_id)
+        directory = item.get("directory")
+        if not isinstance(directory, str) or not directory or any(c in directory for c in "\n\r\0"):
+            raise ManifestError(f"{where}.directory is missing or invalid")
+        if not directory.startswith("/") or len(directory) > 128:
+            raise ManifestError(f"{where}.directory must be a short absolute sandbox path")
+        path = PurePosixPath(directory)
+        if str(path) != directory or path == PurePosixPath("/") or ".." in path.parts:
+            raise ManifestError(f"{where}.directory must be a normalized absolute path")
+        for reserved in RESERVED_SANDBOX_PATHS:
+            if directory == reserved or directory.startswith(reserved + "/"):
+                raise ManifestError(f"{where}.directory may not overlap sandbox path {reserved}")
+        if directory in seen_dirs:
+            raise ManifestError(f"duplicate file slot directory {directory!r}")
+        seen_dirs.add(directory)
+        access = item.get("access")
+        if access not in FILE_ACCESS_MODES:
+            raise ManifestError(
+                f"{where}.access must be one of {', '.join(FILE_ACCESS_MODES)}"
+            )
+        accept = item.get("accept")
+        if not isinstance(accept, list) or not accept or any(
+            not isinstance(pattern, str) or not pattern or len(pattern) > 64
+            or any(c in pattern for c in "\n\r\0")
+            for pattern in accept
+        ):
+            raise ManifestError(f"{where}.accept must be a non-empty list of MIME/extension patterns")
+        slots.append(FileSlot(
+            id=slot_id,
+            directory=directory,
+            access=access,
+            accept=tuple(dict.fromkeys(p.lower() for p in accept)),
+        ))
+    return tuple(slots)
 
 
 class SignatureError(ManifestError):
@@ -82,6 +177,7 @@ class Manifest:
     name: str = ""
     description: str = ""
     worker: bool = False
+    files: tuple[FileSlot, ...] = field(default_factory=tuple)
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -201,9 +297,10 @@ def parse_manifest(obj: Any, bundle_dir: str | Path | None = None) -> Manifest:
         name=str(obj.get("name", "")),
         description=str(obj.get("description", "")),
         worker=bool(obj.get("worker", False)),
+        files=_parse_file_slots(obj),
         extra={k: v for k, v in obj.items() if k not in {
             "app_id", "id", "version", "entrypoint", "bundle", "capabilities",
-            "name", "description", "worker",
+            "name", "description", "worker", "files",
         }},
     )
     return manifest

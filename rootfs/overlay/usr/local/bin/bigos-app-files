@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+export PYTHONPATH=/usr/local/lib${PYTHONPATH:+:$PYTHONPATH}
+exec python3 -m bigos.appfiles "$@"

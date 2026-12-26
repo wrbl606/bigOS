@@ -220,6 +220,14 @@ def plan_sandbox(manifest: Manifest, *, app_uid: int, app_gid: int | None = None
         # to llvmpipe software rendering. Only display.window grants these.
         argv += ["--dev-bind-try", "/dev/dri", "/dev/dri",
                  "--ro-bind", "/sys", "/sys", "--tmpfs", "/dev/shm"]
+    for slot in manifest.files:
+        # Host-side root-owned import directory; always read-only in the
+        # sandbox. bigos-app-files copies or hard-links accepted files there.
+        import_dir = paths.under(root, f"{paths.APP_FILES}/{app_id}/{slot.id}")
+        if import_dir.is_dir():
+            argv += ["--ro-bind", str(import_dir), slot.directory]
+        else:
+            argv += ["--dir", slot.directory]
     if manifest.updates_control:
         # App-facing updater endpoint. The daemon authenticates peers by UID
         # and installed capability; the mount is only a convenience path.

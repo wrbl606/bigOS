@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Music
+GenericName=Music Player
+Comment=Play music added to the sandboxed bigOS music directory
+Exec=/usr/local/bin/bigos-app-launch com.bigos.music
+Icon=com.bigos.music
+Terminal=false
+Categories=AudioVideo;Player;Audio;
+Keywords=music;audio;player;mp3;flac;ogg;opus;wav;
+StartupNotify=true

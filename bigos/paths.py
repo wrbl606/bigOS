@@ -13,6 +13,7 @@ APPS_REGISTRY = "etc/bigos/apps.toml"
 TRUSTED_KEYS_DIR = "etc/bigos/trusted-keys"
 APP_BUNDLES = "usr/lib/bigos/apps"
 APP_STATE = "var/lib/bigos/apps"
+APP_FILES = "var/lib/bigos/app-files"
 FIRSTBOOT_MARKER = "var/lib/bigos/provisioned"
 FIRSTBOOT_SEED = "etc/bigos/firstboot.seed"
 

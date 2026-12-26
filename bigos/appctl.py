@@ -13,6 +13,7 @@ import os
 import shutil
 import stat
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 from . import accounts, manifest as manifest_mod, paths
@@ -98,10 +99,14 @@ def install_bundle(bundle_src: str | Path, manifest_path: str | Path | None,
         dropin.parent.mkdir(parents=True, exist_ok=True)
         lines = ["[Service]", f"User={uid}", f"Group={uid}",
                  f"RuntimeDirectory=bigos-app-{man.app_id}", "RuntimeDirectoryMode=0700"]
+        shell_uid = accounts.shell_uid(root)
         if man.wayland:
-            shell_uid = accounts.shell_uid(root)
             lines.append(
                 f"BindPaths=/run/user/{shell_uid}/wayland-0:/run/bigos-app-{man.app_id}/wayland-0"
+            )
+        if man.pipewire:
+            lines.append(
+                f"BindPaths=/run/user/{shell_uid}/pipewire-0:/run/bigos-app-{man.app_id}/pipewire-0"
             )
         dropin.write_text("\n".join(lines) + "\n")
         os.chmod(dropin, 0o644)
@@ -115,6 +120,17 @@ def install_bundle(bundle_src: str | Path, manifest_path: str | Path | None,
     if os.geteuid() == 0:
         os.chown(state, uid, uid)
     os.chmod(state, 0o700)
+    # Root-owned import directories for manifest-declared files. They live
+    # outside the app's writable /data so the sandbox can only see them via
+    # the read-only bind in plan_sandbox().
+    for slot in man.files:
+        import_dir = paths.under(root, f"{paths.APP_FILES}/{man.app_id}/{slot.id}")
+        app_files_dir = import_dir.parent.parent
+        for directory in (app_files_dir, import_dir.parent, import_dir):
+            directory.mkdir(parents=True, exist_ok=True)
+            if os.geteuid() == 0:
+                os.chown(directory, 0, 0)
+            os.chmod(directory, 0o755)
     (state / ".bigos-state.json").write_text(json.dumps({
         "app_id": man.app_id, "uid": uid, "mode": "0700",
         "fscrypt": bool(fscrypt), "key_source": "passcoded vault" if fscrypt else None,
@@ -138,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("validate")
     p.add_argument("manifest")
     p.set_defaults(func=lambda ns: print(json.dumps(
-        manifest_mod.load_manifest(ns.manifest, verify_entry=False).__dict__, default=list, indent=2)))
+        asdict(manifest_mod.load_manifest(ns.manifest, verify_entry=False)), indent=2)))
     ns = parser.parse_args(argv)
     try:
         ns.func(ns)

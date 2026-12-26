@@ -57,11 +57,12 @@ rmfile() { { exists "$1" && echo "rm $1" >> "$CMDS"; } || true; }
 # Latest fixes developed after root.img was built.
 put /usr/local/lib/bigos/firstboot.py "$ROOT/bigos/firstboot.py" 0100644 0 0
 # Updater service, client modules and device identity.
-for mod in manifest.py sandbox.py launcher.py appctl.py accounts.py updater.py updater_daemon.py wwan_bridge.py perf_bridge.py; do
+for mod in manifest.py sandbox.py launcher.py appctl.py accounts.py updater.py updater_daemon.py wwan_bridge.py perf_bridge.py appfiles.py; do
 	put "/usr/local/lib/bigos/$mod" "$ROOT/bigos/$mod" 0100644 0 0
 done
 put /usr/local/bin/bigos-updated "$ROOT/rootfs/overlay/usr/local/bin/bigos-updated" 0100755 0 0
 put /usr/local/bin/bigos-app-launch "$ROOT/rootfs/overlay/usr/local/bin/bigos-app-launch" 0100755 0 0
+put /usr/local/bin/bigos-app-files "$ROOT/rootfs/overlay/usr/local/bin/bigos-app-files" 0100755 0 0
 put /usr/local/bin/bigos-wwan-bridge "$ROOT/rootfs/overlay/usr/local/bin/bigos-wwan-bridge" 0100755 0 0
 put /etc/systemd/system/bigos-wwan-bridge.service \
 	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-wwan-bridge.service" 0100644 0 0

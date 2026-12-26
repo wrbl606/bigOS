@@ -58,9 +58,14 @@ def plan_for_app(app_id: str, root: str | Path = "/", manifest_path: str | Path 
     bound_wayland = private_runtime / "wayland-0"
     if bound_wayland.exists():
         wayland_socket = bound_wayland
+    pipewire_socket = shell_runtime / "pipewire-0"
+    bound_pipewire = private_runtime / "pipewire-0"
+    if man.pipewire and bound_pipewire.exists():
+        pipewire_socket = bound_pipewire
     plan = sandbox.plan_sandbox(man, app_uid=uid, state=state, root=root,
                                 app_runtime_dir=private_runtime,
-                                wayland_socket=wayland_socket)
+                                wayland_socket=wayland_socket,
+                                pipewire_socket=pipewire_socket)
     return man, plan, uid
 
 

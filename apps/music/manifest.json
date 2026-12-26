@@ -1,0 +1,30 @@
+{
+  "app_id": "com.bigos.music",
+  "name": "Music",
+  "version": "0.1.0",
+  "entrypoint": "main.py",
+  "bundle": ".",
+  "capabilities": [
+    "display.window",
+    "audio.playback"
+  ],
+  "files": [
+    {
+      "id": "music",
+      "directory": "/music",
+      "access": "read-only",
+      "accept": [
+        "audio/*",
+        ".mp3",
+        ".flac",
+        ".ogg",
+        ".oga",
+        ".opus",
+        ".wav",
+        ".m4a",
+        ".aac"
+      ]
+    }
+  ],
+  "description": "Simple sandboxed bigOS music player; plays files added to /music with bigos-app-files."
+}

@@ -254,7 +254,9 @@ Remaining integration work (tracked for follow-up commits):
   screen-off Wi-Fi/modem/sensor paths end to end.
 - [ ] **Apps/UX:** decide whether Metro-era apps stay out or return as ordinary
   Wayland apps; ensure all bigOS app `.desktop` entries are easy to find in
-  Phosh's app grid.
+  Phosh's app grid. The sandboxed `com.bigos.music` player and read-only
+  manifest file slots (`bigos-app-files`) are documented in
+  `docs/SANDBOX_FILES.md`.
 - [ ] **Wayland security contract:** Phoc does not implement bigOS's planned
   `wp_security_context_v1` global stripping; keep per-app bwrap/UID/seccomp
   sandbox as primary, add Phoc patch/proxy if global filtering is required.
