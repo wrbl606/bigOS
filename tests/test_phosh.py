@@ -137,8 +137,14 @@ class PhoshDefaultSessionTests(unittest.TestCase):
         profile_text = profile.read_text()
         for needle in ("perf record", "perf report", "libinput record",
                        "libinput debug-events", "phosh-telemetry.py", "gdb",
-                       "journalctl"):
+                       "journalctl", "telemetry.json", "phosh-profile-report.py"):
             self.assertIn(needle, profile_text)
+        report = ROOT / "scripts/dev/phosh-profile-report.py"
+        self.assertTrue(report.stat().st_mode & 0o111)
+        subprocess.run(["python3", "-m", "py_compile", str(report)], check=True)
+        report_text = report.read_text()
+        for needle in ("telemetry.json", "report.html", "cpuChart", "touchPath"):
+            self.assertIn(needle, report_text)
         telemetry_text = telemetry.read_text()
         for needle in ("GPU", "max_freq", "trans_stat", "DRM clients", "phosh", "phoc"):
             self.assertIn(needle, telemetry_text)

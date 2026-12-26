@@ -79,6 +79,9 @@ PHOSH_SRC=/path/to/phosh scripts/dev/phone-push-phosh.sh
 The default source is the sibling checkout `../phosh` when present (the
 standalone fork directory), otherwise `third_party/phosh`.
 
+The native phone build keeps symbols (`debugoptimized`, not stripped), so
+`perf` and `gdb` resolve Phosh functions and source lines.
+
 ### Profiling stutter, GPU/CPU and touch
 
 Dev images include `gdb`, `perf`, `strace`, `sysprof`, `libinput-tools`,
@@ -97,14 +100,36 @@ scripts/dev/phone-profile-phosh.sh touch 8      # live touch events + raw YAML
 scripts/dev/phone-profile-phosh.sh gdb          # all-thread backtraces
 ```
 
-Artifacts land in `build/phosh-profile/<timestamp>-<mode>/`. `all`/`perf`
-save `perf.data` and `perf.txt` (per-thread hot symbols/stacks); `telemetry`
-prints per-thread average/peak CPU, CPU frequencies, GPU `cur_freq`/max cap/
-transitions, and Panfrost DRM clients/fdinfo; `touch` streams normalized
-`libinput debug-events` lines while recording raw evdev to `touch-raw.yml`
-(replay on the phone with `libinput replay`). `all` also saves the raw
-recording, touch events, and recent journal lines matching libinput/touch/
-timeout warnings.
+Artifacts land in `build/phosh-profile/<timestamp>-<mode>/`. `telemetry`
+writes both human-readable `telemetry.txt` and time-series `telemetry.json`
+(per-thread CPU samples, CPU/GPU frequencies, DRM clients); `all`/`perf` save
+`perf.data` and `perf.txt` (per-thread hot symbols/stacks); `touch` streams
+normalized `libinput debug-events` lines while recording raw evdev to
+`touch-raw.yml` (replay on the phone with `libinput replay`). `all` also saves
+the raw recording, touch events, and recent journal lines matching
+libinput/touch/timeout warnings.
+
+### Visualising a capture
+
+```sh
+scripts/dev/phosh-profile-report.py                    # newest capture
+scripts/dev/phosh-profile-report.py build/phosh-profile/<dir> --open
+```
+
+`phone-profile-phosh.sh` also generates `<capture>/report.html` automatically
+after each capture. The self-contained HTML report shows:
+
+- summary cards and warnings (GPU cap, hottest thread/hotspot, touch lag)
+- interactive CPU-usage-by-thread timeline with touch-down/up and journal
+  warning markers overlaid
+- CPU frequency timeline and GPU current/max/available frequency chart
+- per-slot touch timeline and normalized touch path (down/motion/up, jumps,
+  gaps) for separating touch-panel artifacts from compositor/software lag
+- perf hotspot bar chart and sortable tables for threads, CPU/DRM state,
+  touch events, journal lines and gdb output
+
+Captures from before `telemetry.json` existed still render summary tables and
+perf/touch sections; re-run `all` for time-series charts.
 
 How to read it:
 

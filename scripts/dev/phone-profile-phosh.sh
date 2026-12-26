@@ -52,7 +52,10 @@ case "$MODE" in
 telemetry)
 	upload_telemetry
 	echo "==> sampling telemetry for ${SECONDS_ARG}s; reproduce the stutter/gesture now"
-	"$SSH" --root "python3 /tmp/bigos-phosh-telemetry.py $SECONDS_ARG" | tee "$OUT/telemetry.txt"
+	"$SSH" --root "rm -f /tmp/bigos-phosh-telemetry.json; python3 /tmp/bigos-phosh-telemetry.py $SECONDS_ARG /tmp/bigos-phosh-telemetry.json" | tee "$OUT/telemetry.txt"
+	fetch_many bigos-phosh-telemetry.json
+	mv "$OUT/bigos-phosh-telemetry.json" "$OUT/telemetry.json"
+	"$SSH" --root 'rm -f /tmp/bigos-phosh-telemetry.json'
 	;;
 perf)
 	echo "==> perf sampling phosh+phoc for ${SECONDS_ARG}s; reproduce the stutter now"
@@ -92,10 +95,10 @@ $touch_dev_snippet
 start=\$(date +%s)
 pids=\$(for n in phosh phoc; do pgrep -u bigos -x \"\$n\" || true; done | paste -sd, -)
 [ -n \"\$pids\" ] || { echo 'phosh or phoc is not running' >&2; exit 1; }
-rm -f /tmp/bigos-phosh-perf.data /tmp/bigos-phosh-telemetry.txt /tmp/bigos-phosh-perf.txt \
-      /tmp/bigos-touch.yml /tmp/bigos-touch-events.txt /tmp/bigos-touch-rec.log \
-      /tmp/bigos-profile-journal.txt
-python3 /tmp/bigos-phosh-telemetry.py $SECONDS_ARG > /tmp/bigos-phosh-telemetry.txt 2>&1 &
+rm -f /tmp/bigos-phosh-perf.data /tmp/bigos-phosh-telemetry.txt /tmp/bigos-phosh-telemetry.json \
+      /tmp/bigos-phosh-perf.txt /tmp/bigos-touch.yml /tmp/bigos-touch-events.txt \
+      /tmp/bigos-touch-rec.log /tmp/bigos-profile-journal.txt
+python3 /tmp/bigos-phosh-telemetry.py $SECONDS_ARG /tmp/bigos-phosh-telemetry.json > /tmp/bigos-phosh-telemetry.txt 2>&1 &
 tp=\$!
 libinput record --output-file /tmp/bigos-touch.yml \"\$dev\" >/tmp/bigos-touch-rec.log 2>&1 &
 rp=\$!
@@ -110,16 +113,18 @@ wait \$dp || true
 perf report -i /tmp/bigos-phosh-perf.data --stdio --no-children --sort comm,pid,symbol,dso --percent-limit 1 > /tmp/bigos-phosh-perf.txt 2>&1 || true
 journalctl -b _UID=1000 --since \"@\$start\" --no-pager -o short-iso 2>/dev/null | grep -iE 'libinput|wl_touch|gesture|configures|timeout' > /tmp/bigos-profile-journal.txt || true"
 	fetch_many bigos-phosh-perf.data bigos-phosh-perf.txt bigos-phosh-telemetry.txt \
-		bigos-touch.yml bigos-touch-events.txt bigos-profile-journal.txt
+		bigos-phosh-telemetry.json bigos-touch.yml bigos-touch-events.txt \
+		bigos-profile-journal.txt
 	mv "$OUT/bigos-phosh-perf.data" "$OUT/perf.data"
 	mv "$OUT/bigos-phosh-perf.txt" "$OUT/perf.txt"
 	mv "$OUT/bigos-phosh-telemetry.txt" "$OUT/telemetry.txt"
+	mv "$OUT/bigos-phosh-telemetry.json" "$OUT/telemetry.json"
 	mv "$OUT/bigos-touch.yml" "$OUT/touch-raw.yml"
 	mv "$OUT/bigos-touch-events.txt" "$OUT/touch-events.txt"
 	mv "$OUT/bigos-profile-journal.txt" "$OUT/journal.txt"
 	"$SSH" --root 'rm -f /tmp/bigos-phosh-perf.data /tmp/bigos-phosh-telemetry.txt \
-		/tmp/bigos-phosh-perf.txt /tmp/bigos-touch.yml /tmp/bigos-touch-events.txt \
-		/tmp/bigos-touch-rec.log /tmp/bigos-profile-journal.txt'
+		/tmp/bigos-phosh-telemetry.json /tmp/bigos-phosh-perf.txt /tmp/bigos-touch.yml \
+		/tmp/bigos-touch-events.txt /tmp/bigos-touch-rec.log /tmp/bigos-profile-journal.txt'
 	echo
 	cat "$OUT/telemetry.txt"
 	echo
@@ -145,3 +150,8 @@ gdb)
 done' | tee "$OUT/gdb.txt"
 	;;
 esac
+
+if [ -x "$ROOT/scripts/dev/phosh-profile-report.py" ]; then
+	python3 "$ROOT/scripts/dev/phosh-profile-report.py" "$OUT" >/dev/null && \
+		echo "==> visual report: $OUT/report.html"
+fi
