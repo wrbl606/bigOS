@@ -2,5 +2,8 @@
 # bigOS: bigOS has no Unix password for the shell user. The lock screen
 # authenticates against the zrn-passcoded vault (see pam_zrnpasscode.so).
 auth requisite pam_zrnpasscode.so
+# Auth above proved the passcode; skip pam_unix account checks (which try
+# setuid in the user-service PAM context and fail for the locked shell user).
+account sufficient pam_zrnpasscode.so
 account include system-local-login
 session include system-local-login

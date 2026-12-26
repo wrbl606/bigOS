@@ -68,6 +68,7 @@ class PhoshDefaultSessionTests(unittest.TestCase):
     def test_pam_bridge_uses_passcode_vault_and_only_phosh(self):
         pam = (ROOT / "rootfs/overlay/etc/pam.d/phosh").read_text()
         self.assertIn("auth requisite pam_zrnpasscode.so", pam)
+        self.assertIn("account sufficient pam_zrnpasscode.so", pam)
         module = (ROOT / "ztmetro/passcoded/pam_zrnpasscode.c").read_text()
         self.assertIn("pc_request", module)
         self.assertIn('"verify"', module)
