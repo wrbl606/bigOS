@@ -78,5 +78,5 @@ done
 chmod 755 "$R"/usr/local/sbin/* 2>/dev/null || true
 
 DEVICE_UNITS="zboot-boot-ok zboot-usb-gadget zboot-firstboot zboot-charge-hold zrn-charge zrn-cpuidle ztoscirrusaudio
-	ztoscsf-sensorhub ztoscsf-sensord ztoscorenetworking-modem ztoscorenetworking zrnperfd zrn-sleepd
-	ztos-panel-selfmask ztos-panel-bl zrn-bluetooth bluetooth ztos-gnss-gate ztos-gnss-lto.timer"
+	ztoscsf-sensorhub ztoscsf-sensord ztoscorenetworking-modem ztoscorenetworking bigos-wwan-bridge
+	zrnperfd zrn-sleepd ztos-panel-selfmask ztos-panel-bl zrn-bluetooth bluetooth ztos-gnss-gate ztos-gnss-lto.timer"

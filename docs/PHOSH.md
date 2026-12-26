@@ -112,8 +112,11 @@ Remaining integration work (tracked for follow-up commits):
 - [ ] **Metro `.ctl` consumers:** `ztoscsf-sensord` rotation, `ztoscorenetworkingd`
   screen state, `ztoscoru`/`zrn-crash-notify` notifications and `ztos-fs-recovery-reset`
   should move from `ztmetro.ctl` pipes to Phosh/D-Bus/Phoc equivalents.
-- [ ] **Modem/telephony UI:** Phosh expects NetworkManager + ModemManager (or
-  an adapted status bridge); bigOS still uses `ztoscorenetworkingd` directly.
+- [x] **Cellular indicators:** `bigos-wwan-bridge` mirrors ztOSIAL `Modem1`
+  (ztoscorenetworkingd on the S9) into a read-only ModemManager1 D-Bus facade
+  for Phosh: signal bars, operator, access technology, SIM/lock, radio
+  enabled/disabled. Still open: mobile-data control through NetworkManager,
+  calls/SMS UI, portal/session integration.
 - [ ] **Rotation/power:** map bigOS sensor hub readings to `iio-sensor-proxy`;
   verify idle, blank/wake and C2-idle power behavior under Phosh/UPower/logind.
 - [ ] **Apps/UX:** decide whether Metro-era apps stay out or return as ordinary
@@ -133,6 +136,10 @@ cat /etc/greetd/config.toml
 cat /etc/phosh/phoc.ini
 journalctl -b -u greetd --no-pager -n 80
 journalctl --user -b --no-pager -n 80
+systemctl status bigos-wwan-bridge
+gdbus call --system --dest org.freedesktop.ModemManager1 \
+    --object-path /org/freedesktop/ModemManager1 \
+    --method org.freedesktop.DBus.ObjectManager.GetManagedObjects
 tail -100 ~bigos/.local/state/phosh.log
 pgrep -a -f 'phoc|phosh|gnome-session|phosh-osk'
 ls -l /run/user/1000/wayland-0 /run/zrn-passcoded.sock
