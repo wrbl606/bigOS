@@ -9,6 +9,8 @@
  *
  *	profile powersave | balanced | performance
  *	deepsleep on | off	whether "screen off" lowers anything
+ *	base idle | nominal	resting floor while the screen is on, without a
+ *			front app (nominal: bigOS Phosh/Denial, no Start screen)
  * The daemon finds the processor's layout at startup (detect_topology), so it
  * fits a four-core phone as well as this eight-core one.
  *	screen off | on		from the shell, as the display goes off and on
@@ -324,6 +326,11 @@ static void prioritise(pid_t pid, int nice, int uclamp) {
 }
 
 static pid_t shell_pid, front_pid;
+/* A desktop shell (Phosh, Denial) has no ztMETRO Start screen: with base
+ * nominal its resting floor is NOMINAL instead of IDLE0, so the GPU shell
+ * and apps are not capped to idle0's 1.15 GHz / 0.4 GHz / 260 MHz while the
+ * screen is on. The bigOS perf bridge sets this on every session start. */
+static bool shell_base_nominal;
 static bool waydroid_front;
 static char front_app[64];		/* its app id, for the IntelligentBoost log */
 
@@ -421,6 +428,7 @@ enum boost { IDLE0, NOMINAL, INTERACTIVE, BIG, RAPID };
 static const char *const boost_names[] = { "idle0", "nominal", "interactive", "big", "rapid" };
 static int thermal_level;		/* the thermal limit (thermal_update): 0 cool, 1-3 marks passed */
 static enum boost boost = IDLE0;	/* the resting state: two cores near 1.3 GHz */
+static long boost_calm_since;		/* when the current low-load period began */
 static bool boost_extreme;	/* rapid, and still pinned for a second */
 static bool led_lit;
 static long led_next;		/* when the light next changes; 0: not blinking */
@@ -978,7 +986,7 @@ static bool power_update(void) {
 /* Look at what the app in front and the shell have used since the last look,
  * and step up or down. Returns whether the step changed. */
 static bool boost_sample(void) {
-	static long last_ms, calm_since;
+	static long last_ms;
 	static long long last_front = -1, last_shell = -1;
 	static pid_t sampled_front;
 	long now = boost_ms();
@@ -993,7 +1001,8 @@ static bool boost_sample(void) {
     }
     if (was_compiling) {
         was_compiling = false;
-        boost = !screen_on ? IDLE0 : profile == PERFORMANCE ? RAPID : front_pid > 0 ? NOMINAL : IDLE0;
+        boost = !screen_on ? IDLE0 : profile == PERFORMANCE ? RAPID :
+            (front_pid > 0 || shell_base_nominal) ? NOMINAL : IDLE0;
         last_ms = 0;
         return true;
     }
@@ -1045,7 +1054,7 @@ static bool boost_sample(void) {
 	enum boost was = boost, top = profile == POWERSAVE ? BIG : RAPID;
 	/* idle0 is only the Start screen's resting state; the moment an app is in
 	 * front the floor is nominal (idle1). */
-	enum boost floor = front_pid > 0 ? NOMINAL : IDLE0;
+	enum boost floor = (front_pid > 0 || shell_base_nominal) ? NOMINAL : IDLE0;
 	static int pinned_looks;
 	static long above_since;
 	/* up a rung once the load has stayed over that rung's mark long enough:
@@ -1055,7 +1064,7 @@ static bool boost_sample(void) {
 	double u_up = boost == IDLE0 ? used_any : used;
 	bool step_up = boost < RAPID ? u_up > up_at[boost] : used > RAPID_UP;
 	if (step_up) {
-		calm_since = 0;
+		boost_calm_since = 0;
 		if (!above_since) {
 			above_since = now;
 		}
@@ -1076,14 +1085,14 @@ static bool boost_sample(void) {
 		 * Start screen, nominal with an app in front) */
 		double u = boost <= NOMINAL ? used_any : used;
 		if (u < BOOST_DOWN) {
-			if (!calm_since) {
-				calm_since = now;
-			} else if (boost > floor && now - calm_since > (boost == RAPID ? 2000 : 3000)) {
+			if (!boost_calm_since) {
+				boost_calm_since = now;
+			} else if (boost > floor && now - boost_calm_since > (boost == RAPID ? 2000 : 3000)) {
 				boost--;
-				calm_since = now;
+				boost_calm_since = now;
 			}
 		} else {
-			calm_since = 0;
+			boost_calm_since = 0;
 		}
 	}
 	if (boost < floor) {
@@ -1488,6 +1497,23 @@ static int command(char *line, bool persist) {
         return 1;
     }
 	if (strcmp(what, "background") == 0) { tickle_background_reload(); return 2; }
+	/* bigOS: Phosh/Denial have no Start screen; keep the screen-on resting
+	 * floor at NOMINAL so idle0 does not cap a GPU-rendered shell or an app
+	 * until the first touch. */
+	if (strcmp(what, "base") == 0) {
+		bool want = strcmp(value, "nominal") == 0;
+		if (want == shell_base_nominal) {
+			return 0;
+		}
+		shell_base_nominal = want;
+		if (screen_on && profile != PERFORMANCE) {
+			enum boost floor = (front_pid > 0 || shell_base_nominal) ? NOMINAL : IDLE0;
+			if (boost < floor) {
+				boost = floor;
+			}
+		}
+		return 2;
+	}
 	if (strcmp(what, "focus") == 0) {
 		pid_t pid = atoi(value);
 		if (front_pid > 0 && front_pid != pid && front_pid != shell_pid) {
@@ -1773,10 +1799,12 @@ int main(void) {
 				/* input boost: a finger on an app means frames are about to be
 				 * wanted; open the second big core now rather than after a
 				 * second of load (the first frames of a scroll were janky).
-				 * The usual 3 s of calm brings it back down. */
-				if (boost_live() && front_pid > 0 && boost < INTERACTIVE &&
-						profile != POWERSAVE) {
+				 * The usual 3 s of calm brings it back down. A desktop shell
+				 * at base nominal gets the same boost on its home/lock UI. */
+				if (boost_live() && (front_pid > 0 || shell_base_nominal) &&
+						boost < INTERACTIVE && profile != POWERSAVE) {
 					boost = INTERACTIVE;
+					boost_calm_since = boost_ms();	/* hold the rung 3 s */
 					changed = 2;
 				}
 			}
@@ -1806,7 +1834,7 @@ int main(void) {
 				int want = ib_mode != IB_OFF ? ibnet_predict(&ib, &row) : -1;
 				enum boost ladder = boost;
 				if (want >= 0 && ib_mode == IB_ON && boost_live() && !compilation_active()) {
-					enum boost floor = front_pid > 0 ? NOMINAL : IDLE0;
+					enum boost floor = (front_pid > 0 || shell_base_nominal) ? NOMINAL : IDLE0;
 					enum boost top = profile == POWERSAVE ? BIG : RAPID;
 					if (top > limit_top()) top = limit_top();
 					enum boost pick = (enum boost)want;

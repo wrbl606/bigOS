@@ -57,7 +57,7 @@ rmfile() { { exists "$1" && echo "rm $1" >> "$CMDS"; } || true; }
 # Latest fixes developed after root.img was built.
 put /usr/local/lib/bigos/firstboot.py "$ROOT/bigos/firstboot.py" 0100644 0 0
 # Updater service, client modules and device identity.
-for mod in manifest.py sandbox.py launcher.py appctl.py accounts.py updater.py updater_daemon.py wwan_bridge.py; do
+for mod in manifest.py sandbox.py launcher.py appctl.py accounts.py updater.py updater_daemon.py wwan_bridge.py perf_bridge.py; do
 	put "/usr/local/lib/bigos/$mod" "$ROOT/bigos/$mod" 0100644 0 0
 done
 put /usr/local/bin/bigos-updated "$ROOT/rootfs/overlay/usr/local/bin/bigos-updated" 0100755 0 0
@@ -65,6 +65,9 @@ put /usr/local/bin/bigos-app-launch "$ROOT/rootfs/overlay/usr/local/bin/bigos-ap
 put /usr/local/bin/bigos-wwan-bridge "$ROOT/rootfs/overlay/usr/local/bin/bigos-wwan-bridge" 0100755 0 0
 put /etc/systemd/system/bigos-wwan-bridge.service \
 	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-wwan-bridge.service" 0100644 0 0
+put /usr/local/bin/bigos-perf-bridge "$ROOT/rootfs/overlay/usr/local/bin/bigos-perf-bridge" 0100755 0 0
+put /etc/systemd/system/bigos-perf-bridge.service \
+	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-perf-bridge.service" 0100644 0 0
 put /usr/share/dbus-1/system.d/org.freedesktop.ModemManager1.conf \
 	"$ROOT/rootfs/overlay/usr/share/dbus-1/system.d/org.freedesktop.ModemManager1.conf" 0100644 0 0
 # Phosh session files (docs/PHOSH.md).
@@ -136,6 +139,8 @@ rmfile /etc/systemd/system/multi-user.target.wants/bigos-updated.service
 printf 'symlink /etc/systemd/system/multi-user.target.wants/bigos-updated.service /etc/systemd/system/bigos-updated.service\nsif /etc/systemd/system/multi-user.target.wants/bigos-updated.service uid 0\nsif /etc/systemd/system/multi-user.target.wants/bigos-updated.service gid 0\n' >> "$CMDS"
 rmfile /etc/systemd/system/multi-user.target.wants/bigos-wwan-bridge.service
 printf 'symlink /etc/systemd/system/multi-user.target.wants/bigos-wwan-bridge.service /etc/systemd/system/bigos-wwan-bridge.service\nsif /etc/systemd/system/multi-user.target.wants/bigos-wwan-bridge.service uid 0\nsif /etc/systemd/system/multi-user.target.wants/bigos-wwan-bridge.service gid 0\n' >> "$CMDS"
+rmfile /etc/systemd/system/multi-user.target.wants/bigos-perf-bridge.service
+printf 'symlink /etc/systemd/system/multi-user.target.wants/bigos-perf-bridge.service /etc/systemd/system/bigos-perf-bridge.service\nsif /etc/systemd/system/multi-user.target.wants/bigos-perf-bridge.service uid 0\nsif /etc/systemd/system/multi-user.target.wants/bigos-perf-bridge.service gid 0\n' >> "$CMDS"
 
 # bigOS never enables Arch Linux ARM's [alarm]/[aur] repositories.
 debugfs -R 'dump /etc/pacman.conf' "$OUT" "$TMP/pacman.conf" >/dev/null 2>&1 || true

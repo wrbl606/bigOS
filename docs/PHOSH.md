@@ -109,6 +109,35 @@ normalized `libinput debug-events` lines while recording raw evdev to
 the raw recording, touch events, and recent journal lines matching
 libinput/touch/timeout warnings.
 
+### Session clock bridge (`bigos-perf-bridge`)
+
+`zrnperfd` is still the owner of CPU/GPU clock safety, thermal and power
+limits on the S9, but the retired ztMETRO shell used to send it the shell PID,
+front-app PID, screen state and motion hints over `/run/zrnperfd.ctl`. Phosh
+and Denial do not, so without a bridge `zrnperfd` stays in its `idle0`
+resting state for the entire session: GPU capped at 260 MHz, little cores at
+1.15 GHz and only cpu4 online at 400 MHz. That was the main reason the Phosh
+profile capture showed those caps.
+
+`bigos-perf-bridge` (root service enabled in the starlte device layer)
+reconciles that state twice a second:
+
+- reads the built-in panel's DRM DPMS state and sends `screen on/off`;
+- finds the active shell (`deniald` or `phosh`) and sends `shell PID`, updating
+  it after a session restart;
+- sends `base nominal` so the screen-on resting floor is zrnperfd's nominal
+  rung instead of idle0: little cores up to ~1.5 GHz, cpu4 up to ~1.07 GHz and
+  GPU ceiling 572 MHz without waiting for the first touch;
+- for Denial, reads the focused window from `deniald`'s control socket and
+  sends `focus PID APP_ID` so the dynamic boost ladder follows app load. A
+  touch still boosts to the interactive rung (second big core, 1.794 GHz big
+  cluster ceiling), and sustained load can reach rapid (all four big cores at
+  the ztOSIAL 1.794 GHz safety cap and little cores at 1.794 GHz).
+
+zrnperfd's `base` command and touch-hold fix live in `ztmetro/perfd/zrnperfd.c`.
+The safety caps from ztOSIAL `Perf1` (2.704 GHz with one big core, 2.314 GHz
+with two, 1.794 GHz with three or four) are unchanged.
+
 ### Visualising a capture
 
 ```sh
@@ -221,6 +250,8 @@ Remaining integration work (tracked for follow-up commits):
   calls/SMS UI, portal/session integration.
 - [ ] **Rotation/power:** map bigOS sensor hub readings to `iio-sensor-proxy`;
   verify idle, blank/wake and C2-idle power behavior under Phosh/UPower/logind.
+  `bigos-perf-bridge` now forwards panel DPMS state to zrnperfd; verify the
+  screen-off Wi-Fi/modem/sensor paths end to end.
 - [ ] **Apps/UX:** decide whether Metro-era apps stay out or return as ordinary
   Wayland apps; ensure all bigOS app `.desktop` entries are easy to find in
   Phosh's app grid.
