@@ -206,6 +206,13 @@ def parse_touch(dirpath: Path) -> dict:
         if not time_match:
             continue
         t = float(time_match.group(1))
+        # libinput debug-events prints its first timestamp relative to a
+        # start_time that can be a few ms later than the event itself; the
+        # unsigned 32-bit millisecond subtraction wraps to ~4294967s.
+        if t > 1_000_000:
+            t -= 4294967.296
+        if -5.0 <= t < 0.0:
+            t = 0.0
         rest = time_match.group(2).strip()
         event = {"t": t, "type": kind}
         if kind.startswith("TOUCH_"):
@@ -236,14 +243,11 @@ def parse_touch(dirpath: Path) -> dict:
     cancel = sum(1 for e in events if e["type"] == "TOUCH_CANCEL")
     touch_events = [e for e in events if e["type"].startswith("TOUCH_")]
     max_gap = 0.0
-    previous_t = None
     active: dict[int, dict] = {}
+    active_last_t: dict[int, float] = {}
     sequences: list[dict] = []
     max_jump = 0.0
     for event in touch_events:
-        if previous_t is not None:
-            max_gap = max(max_gap, event["t"] - previous_t)
-        previous_t = event["t"]
         seat_slot = event.get("seat_slot")
         if event["type"] == "TOUCH_DOWN":
             seq = {"slot": seat_slot, "down_t": event["t"], "up_t": None,
@@ -251,9 +255,13 @@ def parse_touch(dirpath: Path) -> dict:
             sequences.append(seq)
             if seat_slot is not None:
                 active[seat_slot] = seq
+                active_last_t[seat_slot] = event["t"]
         elif event["type"] == "TOUCH_MOTION":
             seq = active.get(seat_slot)
             if seq:
+                if seat_slot in active_last_t:
+                    max_gap = max(max_gap, event["t"] - active_last_t[seat_slot])
+                    active_last_t[seat_slot] = event["t"]
                 seq["points"] += 1
                 if "x" in event and "y" in event:
                     if seq.get("last_x") is not None:
@@ -262,6 +270,8 @@ def parse_touch(dirpath: Path) -> dict:
                         max_jump = max(max_jump, jump)
                     seq["last_x"], seq["last_y"] = event["x"], event["y"]
         elif event["type"] in ("TOUCH_UP", "TOUCH_CANCEL"):
+            if seat_slot in active_last_t:
+                max_gap = max(max_gap, event["t"] - active_last_t.pop(seat_slot))
             seq = active.pop(seat_slot, None)
             if seq:
                 seq["up_t"] = event["t"]

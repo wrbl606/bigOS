@@ -47,7 +47,7 @@ class PhoshProfileReportTests(unittest.TestCase):
         }))
         (root / "touch-events.txt").write_text(
             "-event2   DEVICE_ADDED                 s6sy761\n"
-            "-event2   TOUCH_DOWN                 0 (0) +0.100s\t0 (0)  30.00/ 70.00 ( 30.00/ 70.00mm)\n"
+            "-event2   TOUCH_DOWN                 0 (0) +4294967.293s\t0 (0)  30.00/ 70.00 ( 30.00/ 70.00mm)\n"
             " event2   TOUCH_MOTION               +0.150s\t0 (0)  35.00/ 60.00 ( 35.00/ 60.00mm)\n"
             " event2   TOUCH_UP                   +0.250s\t0 (0)\n")
         (root / "journal.txt").write_text(
