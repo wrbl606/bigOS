@@ -1,0 +1,10 @@
+{
+  "version": 30,
+  "appearance": {
+    "transparencyMode": "off",
+    "appsRealGlass": false
+  },
+  "lockScreen": {
+    "blurRadius": 0
+  }
+}

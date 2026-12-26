@@ -1,0 +1,61 @@
+#!/bin/sh
+# bigOS Denial session wrapper (starts locked through pam_zrnpasscode).
+set -u
+log=${XDG_STATE_HOME:-$HOME/.local/state}/denial.log
+mkdir -p "$(dirname "$log")"
+for i in 4 3 2 1; do [ -f "$log.$i" ] && mv -f "$log.$i" "$log.$((i+1))"; done
+[ -f "$log" ] && mv "$log" "$log.1"
+say() { echo "$(date '+%F %T') bigos-denial-session: $*" >> "$log"; }
+
+# Denial is the default bigOS shell; keep the Phosh session available as a
+# fallback on targets that do not ship the Denial packages yet.
+if [ ! -x /usr/bin/denial-session ]; then
+	say "denial-session not installed; falling back to bigos-phosh-session"
+	exec /usr/local/bin/bigos-phosh-session "$@"
+fi
+
+export XDG_SESSION_TYPE=wayland
+export GDK_BACKEND="${GDK_BACKEND:-wayland}"
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Denial}"
+export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-denial}"
+export DESKTOP_SESSION="${DESKTOP_SESSION:-denial}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [ -S "$XDG_RUNTIME_DIR/bus" ] && [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+	export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+fi
+
+if [ -z "${PAN_MAX_AFBC_PACKING_RATIO:-}" ] && [ -r /vendor/ztos/graphics-quirks.env ]; then
+	PAN_MAX_AFBC_PACKING_RATIO=$(sed -n 's/^PAN_MAX_AFBC_PACKING_RATIO=//p' /vendor/ztos/graphics-quirks.env | tail -n 1)
+fi
+: "${PAN_MAX_AFBC_PACKING_RATIO:=0}"
+export PAN_MAX_AFBC_PACKING_RATIO
+
+export DENIAL_SHELL_PROFILE="${DENIAL_SHELL_PROFILE:-mobile}"
+export DENIAL_PAM_SERVICE="${DENIAL_PAM_SERVICE:-denial}"
+
+# Sandboxed bigOS apps bind /run/user/<uid>/wayland-0 as their display.
+# Denial names its socket wayland-<n> and creates it 0755; once it appears,
+# expose it at wayland-0 and allow dedicated app UIDs to connect. Also mark
+# the framebuffer boot splash done now that the compositor owns the display.
+(
+	i=0
+	while [ "$i" -lt 240 ]; do
+		for s in "$XDG_RUNTIME_DIR"/wayland-*; do
+			[ -S "$s" ] || continue
+			base=${s##*/}
+			chmod 0777 "$s" 2>/dev/null || true
+			if [ "$base" != "wayland-0" ]; then
+				ln -sfn "$base" "$XDG_RUNTIME_DIR/wayland-0"
+			fi
+			if [ -d /run/ztos-splash ]; then
+				: > /run/ztos-splash/done 2>/dev/null || true
+			fi
+			exit 0
+		done
+		sleep 0.25
+		i=$((i + 1))
+	done
+) &
+
+say "starting /usr/bin/denial-session --start-locked (profile=$DENIAL_SHELL_PROFILE pam=$DENIAL_PAM_SERVICE)"
+exec /usr/bin/denial-session --start-locked "$@" >>"$log" 2>&1

@@ -384,7 +384,7 @@ A 64-hex PSK from the old `wpa_supplicant` file can be reused as
 `wifi-sec.psk`, so the password need not be typed again. `zboot-wifi` is the
 path for an image without a desktop.
 
-The default target is `graphical.target`; Phosh is the default session (see [docs/PHOSH.md](docs/PHOSH.md)). Two
+The default target is `graphical.target`; Denial is the default session with Phosh as fallback (see [docs/PHOSH.md](docs/PHOSH.md)). Two
 things greetd needs for that, both set on the phone by hand (greetd is not part
 of the image build):
 

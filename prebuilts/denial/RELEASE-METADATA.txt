@@ -1,0 +1,22 @@
+DENIAL PUBLIC-BETA PACKAGE SET
+
+Release tag:         v0.7.12
+Source commit:       3ad35d8718a6000a3343ff802e4b6fbf1976f07c
+Main candidate run:  51838619153
+Promotion run:       51840484789
+Release tooling:     3ad35d8718a6000a3343ff802e4b6fbf1976f07c
+Architectures:       x86_64 aarch64
+Signing fingerprint: AE4108FA5E91E26BE0EE331E0F5B3AD16E023091
+Created UTC:         2026-12-25T20:11:30Z
+
+Build disclosure:
+  Production binaries were built and independently checked from main on
+  Denial's owner-operated x86-64 runner. The signed tag assigned package and
+  runtime versions while preserving those exact compiled payloads.
+  The AArch64 binaries are cross-compiled from the same commit on that runner.
+  Arch packages and repository databases, APT Release metadata, RPM headers,
+  DNF repository metadata, and every direct download are signed by the Denial
+  release key. Direct downloads, including Alpine APKs, use adjacent detached
+  OpenPGP signatures. The current release does not publish a native APKINDEX.
+  This release does not claim an offline dependency closure, reproducible
+  packages, independent rebuilding, or an SBOM.

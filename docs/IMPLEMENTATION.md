@@ -84,8 +84,9 @@
 - Flutter integration uses the official Flutter Linux GTK embedder over
   Wayland (no `flutter-pi` / `flutter-embedded-linux`); the UI process is
   separate from the headless worker.
-- Phosh on Phoc is the default session (`docs/PHOSH.md`,
-  `os/packages/phosh`, `bigos-phosh-session`); ztMETRO shell and Metro-only
+- Denial is the default session (`docs/PHOSH.md`, `prebuilts/denial`,
+  `bigos-denial-session`) with Phosh on Phoc remaining as fallback
+  (`os/packages/phosh`, `bigos-phosh-session`); ztMETRO shell and Metro-only
   apps are cut from images. Lock screen PAM authentication uses
   `pam_zrnpasscode.so` against the zrn-passcoded vault.
 

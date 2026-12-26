@@ -10,6 +10,20 @@ step "adding the Galaxy S9 device layer"
 # (packages.txt went in with the GSI's packages, and the kernel was held
 # back from pacman before the first update: build.py)
 
+# Denial is bigOS's default shell and comes from the pinned signed prebuilts
+# (not Arch core/extra, so it is installed after the official package gate).
+DENIAL_PKGS="$DEVROOT/prebuilts/denial"
+if [ -d "$DENIAL_PKGS" ]; then
+	step "installing Denial shell (prebuilt v0.7.12)"
+	(cd "$DENIAL_PKGS" && sha256sum -c SHA256SUMS) >&2
+	install -d "$R/tmp/denial"
+	cp -a "$DENIAL_PKGS"/*.pkg.tar.zst "$R/tmp/denial/"
+	ch sh -c 'pacman --disable-sandbox --noconfirm -U /tmp/denial/denial-flutter-engine-*.pkg.tar.zst /tmp/denial/denial-[0-9]*.pkg.tar.zst'
+	rm -rf "$R/tmp/denial"
+else
+	step "WARNING: no prebuilts/denial: Denial shell is not installed"
+fi
+
 # ztOSIAL: the manifest and the S9's backends
 install -d "$R/vendor/ztos"
 cp -a --no-preserve=ownership "$D/vendor/ztos/." "$R/vendor/ztos/"

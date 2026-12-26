@@ -39,13 +39,13 @@ class PhoshDefaultSessionTests(unittest.TestCase):
                        "org.freedesktop.IBus.Setup.desktop"):
             text = (ROOT / "rootfs/overlay/usr/local/share/applications" / hidden).read_text()
             self.assertIn("NoDisplay=true", text)
-        # Both greetd templates start Phosh, not ztmetro-session.
+        # Both greetd templates start Denial by default, not ztmetro-session.
         for path in (
             "rootfs/overlay/usr/lib/ztos/user-templates/etc/greetd/config.toml",
             "os/overlay/usr/lib/ztos/user-templates/etc/greetd/config.toml",
         ):
             text = (ROOT / path).read_text()
-            self.assertIn('command = "/usr/local/bin/bigos-phosh-session"', text)
+            self.assertIn('command = "/usr/local/bin/bigos-denial-session"', text)
             self.assertNotIn("/usr/local/bin/ztmetro-session", text)
 
     def test_session_wrapper_and_phoc_config(self):
@@ -66,9 +66,10 @@ class PhoshDefaultSessionTests(unittest.TestCase):
         self.assertIn("scale = 4", ini)
         self.assertIn("xwayland=false", ini)
 
-    def test_zboot_session_is_phosh_only(self):
+    def test_zboot_session_supports_denial_and_phosh(self):
         script = ROOT / "rootfs/overlay/usr/local/sbin/zboot-session"
         text = script.read_text()
+        self.assertIn("CMD=/usr/local/bin/bigos-denial-session", text)
         self.assertIn("CMD=/usr/local/bin/bigos-phosh-session", text)
         self.assertIn("/usr/lib/ztos/user-templates/etc/greetd/config.toml", text)
         self.assertIn("zboot-session-reset", text)
@@ -76,10 +77,14 @@ class PhoshDefaultSessionTests(unittest.TestCase):
         self.assertNotIn("ztmetro)", text)
         subprocess.run(["sh", "-n", str(script)], check=True)
 
-    def test_pam_bridge_uses_passcode_vault_and_only_phosh(self):
-        pam = (ROOT / "rootfs/overlay/etc/pam.d/phosh").read_text()
-        self.assertIn("auth requisite pam_zrnpasscode.so", pam)
-        self.assertIn("account sufficient pam_zrnpasscode.so", pam)
+    def test_pam_bridge_uses_passcode_vault_for_denial_and_phosh(self):
+        for name in ("denial", "phosh"):
+            pam = (ROOT / f"rootfs/overlay/etc/pam.d/{name}").read_text()
+            self.assertIn("auth requisite pam_zrnpasscode.so", pam)
+            self.assertIn("account sufficient pam_zrnpasscode.so", pam)
+        dropin = (ROOT / "rootfs/overlay/etc/systemd/system/"
+                  "zrn-passcoded.service.d/10-denial.conf").read_text()
+        self.assertIn("--allow-exe /usr/bin/deniald", dropin)
         module = (ROOT / "ztmetro/passcoded/pam_zrnpasscode.c").read_text()
         self.assertIn("pc_request", module)
         self.assertIn('"verify"', module)
@@ -163,7 +168,8 @@ class PhoshDefaultSessionTests(unittest.TestCase):
 
     def test_plan_and_dev_image_script_reference_phosh(self):
         plan = (ROOT / "docs/PHOSH.md").read_text()
-        self.assertIn("Phosh is the default bigOS session", plan)
+        self.assertIn("Denial is the default bigOS session", plan)
+        self.assertIn("Phosh remains installed as a\nfallback", plan)
         self.assertIn("pam_zrnpasscode", plan)
         self.assertNotIn("ztMETRO remains the default", plan)
         dev = (ROOT / "scripts/dev/make-starlte-dev-image.sh").read_text()

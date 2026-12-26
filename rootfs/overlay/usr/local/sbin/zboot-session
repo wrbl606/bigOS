@@ -1,6 +1,7 @@
 #!/bin/sh
-# Phosh is bigOS's session. No argument prints the greetd command; `phosh`
-# restarts cleanly into it.
+# Denial is bigOS's default session; Phosh is still available as a fallback.
+# No argument prints the greetd command; `denial` or `phosh` switches and
+# restarts cleanly into that session.
 set -e
 . /usr/lib/ztos/user.sh
 case "${1:-}" in
@@ -8,11 +9,14 @@ case "${1:-}" in
 	grep -m1 '^command' /etc/greetd/config.toml
 	exit 0
 	;;
+denial)
+	CMD=/usr/local/bin/bigos-denial-session
+	;;
 phosh)
 	CMD=/usr/local/bin/bigos-phosh-session
 	;;
 *)
-	echo "usage: zboot-session [phosh]" >&2
+	echo "usage: zboot-session [denial|phosh]" >&2
 	exit 2
 	;;
 esac

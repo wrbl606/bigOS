@@ -1,9 +1,19 @@
-# Phosh migration
+# Session migration: Denial default, Phosh fallback
 
-Status: **Phosh is the default bigOS session; ztMETRO is retired from images.**
-The default greetd command is `/usr/local/bin/bigos-phosh-session` (Phoc +
-Phosh + Stevia + GNOME session daemons). The ztMETRO compositor/shell and its
-Metro-only apps are no longer installed, built, or started by the image.
+Status: **Denial is the default bigOS session; Phosh remains installed as a
+fallback; ztMETRO is retired from images.** The default greetd command is
+`/usr/local/bin/bigos-denial-session`, which launches Denial locked through
+`pam_zrnpasscode`. `zboot-session phosh` still switches cleanly to the Phosh
+session (Phoc + Phosh + Stevia + GNOME session daemons) where needed. The
+ztMETRO compositor/shell and its Metro-only apps are no longer installed,
+built, or started by the image.
+
+Denial's system defaults in `/etc/xdg/denial/settings.json` use a solid
+overlay: `appearance.transparencyMode` is `off`, `appsRealGlass` is `false`,
+and the lock screen `blurRadius` is `0`, so the shell spends no GPU time on
+frost, glass or blur by default. The starlte device overlay provides the
+DSI-1 output configuration (`scale=DSI-1,3`). Denial packages are pinned signed
+aarch64 prebuilts in `prebuilts/denial` and installed by the device layer.
 
 The `ztmetro/` source directory is retained for hardware and system services
 that still live there (`zrn-passcoded`, `zrnperfd`, sensors, modem, COR-U,
@@ -19,7 +29,11 @@ and the other Metro-era apps are cut from the image.
   notifications, app switcher, quick settings).
 - **Stevia** — on-screen keyboard provider.
 - **gnome-session + GNOME settings daemons + portals** — session services.
-- **bigos-phosh-session** — dev/prod wrapper started by greetd: log rotation,
+- **Denial** — the default mobile shell (`deniald`, the Flutter UI and
+  `denial-session`), started locked by **bigos-denial-session**: log rotation,
+  session identity, Panfrost quirk defaults, boot-splash handoff, the
+  `wayland-0` sandbox socket and `/run/ztos-splash/done`.
+- **bigos-phosh-session** — the fallback wrapper for Phosh: log rotation,
   session identity, Panfrost quirk defaults, boot-splash handoff and launch of
   `/usr/bin/phosh-session`.
 
@@ -38,12 +52,15 @@ Phosh 0.59 provides its own built-in Polkit authentication agent
 
 ## Lock screen / first boot
 
-The shell user has no Unix password by design. Phosh's lock screen calls PAM
-service `phosh`; `/etc/pam.d/phosh` uses `pam_zrnpasscode.so`, which asks the
+The shell user has no Unix password by design. Denial's lock screen calls PAM
+service `denial`; `/etc/pam.d/denial` uses `pam_zrnpasscode.so`, which asks the
 session conversation for the passcode and verifies it against
-`zrn-passcoded` over `/run/zrn-passcoded.sock`. `zrn-passcoded` allows that
-request only from `/usr/lib/phosh/phosh` (or root). The first-boot PIN/seed
-(dev seed `2137`) therefore unlocks Phosh exactly as it unlocked ztMETRO.
+`zrn-passcoded` over `/run/zrn-passcoded.sock`. Phosh uses
+`/etc/pam.d/phosh` in the same way. `zrn-passcoded` allows those requests from
+`/usr/bin/deniald` (added by the `10-denial.conf` drop-in) and
+`/usr/lib/phosh/phosh` (the built-in default) or root. The first-boot PIN/seed
+(dev seed `2137`) therefore unlocks either shell exactly as it unlocked
+ztMETRO.
 
 The PAM module is compiled from `ztmetro/passcoded/pam_zrnpasscode.c` by
 `make install-system` and installed as `/usr/lib/security/pam_zrnpasscode.so`.
@@ -214,13 +231,14 @@ Done:
 - [x] bigOS sandboxed apps launch under Phoc (verified with GTK4 sample and
   the Flutter updater through `bigos-app@` / `bigos-launch`); Phoc creates
   `/run/user/1000/wayland-0` as the sandbox expects.
-- [x] Phosh is the default greetd session in both templates; ztMETRO shell,
+- [x] Denial is the default greetd session in both templates; Phosh remains
+  available as a fallback via `zboot-session phosh`, and the ztMETRO shell,
   session wrapper and Metro apps are removed from the image build.
 - [x] Lock screen authenticates the bigOS passcode vault via PAM
-  (`pam_zrnpasscode.so`); wrong passcodes fail and correct PIN `2137`
-  authenticates in a PAM test.
-- [x] Packages are included in prod and dev; `zboot-session` accepts only
-  `phosh` (no ztMETRO fallback).
+  (`pam_zrnpasscode.so`) for both Denial (`denial`) and Phosh (`phosh`);
+  wrong passcodes fail and correct PIN `2137` authenticates in a PAM test.
+- [x] Packages are included in prod and dev; `zboot-session` accepts
+  `denial` or `phosh` (no ztMETRO fallback).
 - [x] Unit tests, device gates, prod profile gate, floors and credential audit
   pass.
 

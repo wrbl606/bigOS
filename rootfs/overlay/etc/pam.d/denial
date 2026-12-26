@@ -1,0 +1,6 @@
+#%PAM-1.0
+# bigOS: authenticate the locked shell user against zrn-passcoded.
+auth requisite pam_zrnpasscode.so
+account sufficient pam_zrnpasscode.so
+account include system-local-login
+session include system-local-login

@@ -1,5 +1,6 @@
-# bigOS default Phosh session (Phoc + Phosh + Stevia + GNOME session).
-# Installed in both dev and prod images; ztMETRO is retired.
+# bigOS fallback Phosh session (Phoc + Phosh + Stevia + GNOME session).
+# Denial is the default shell (prebuilts/denial); Phosh stays installed in
+# both dev and prod images as the fallback, and ztMETRO is retired.
 # All packages must come from Arch Linux ARM core/extra (installer gate).
 # The phosh package provides the runtime dependencies and files; the image
 # build then compiles the bigOS fork over it (third_party/phosh).

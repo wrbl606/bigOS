@@ -13,3 +13,12 @@ i2c-tools
 # filter-chains (60-ztos-speaker-crossover.conf, 61-s9-microphone-agc.conf).
 # Without it PipeWire refuses to start its mandatory filter-chain module.
 lsp-plugins-ladspa
+
+# Denial shell runtime dependencies from the official repositories. The
+# Denial packages themselves are pinned prebuilts in prebuilts/denial and
+# installed by layer.sh (they are not in Arch's core/extra repositories).
+vulkan-panfrost
+vulkan-icd-loader
+adobe-source-han-sans-cn-fonts
+ddcutil
+xorg-xwayland
