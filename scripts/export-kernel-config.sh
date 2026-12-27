@@ -1,0 +1,150 @@
+#!/bin/bash
+# Export a deterministic canonical kernel config for a device.
+#
+#   scripts/export-kernel-config.sh [--config FILE] [--additions FILE]
+#                                   [--out FILE] [--tree DIR] [--use-make]
+#
+# Sources (in order): --config FILE, <tree>/out/.config, <tree>/.config.
+# The resolved config is normalised (toolchain probe symbols and build-host
+# paths are removed) and the explicit config-additions are applied last, then
+# the result is written with stable sorted order. With --use-make the kernel
+# tree's `savedefconfig`/`olddefconfig` are used to resolve the fragment first;
+# without it the already-resolved config is normalised directly so CI and
+# unprivileged checkouts can verify the file without a kernel build.
+set -euo pipefail
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+CONFIG=
+ADDITIONS=$ROOT/devices/samsung-starlte/kernel/config-additions
+OUT=$ROOT/devices/samsung-starlte/kernel/config-postmarketos-exynos9810.aarch64
+TREE=$ROOT/build/linux-7.1
+USE_MAKE=
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--config) CONFIG=$2; shift ;;
+	--additions) ADDITIONS=$2; shift ;;
+	--out) OUT=$2; shift ;;
+	--tree) TREE=$2; shift ;;
+	--use-make) USE_MAKE=1 ;;
+	--) shift; [ $# -gt 0 ] && CONFIG=$1 && shift ;;
+	*) echo "unknown argument: $1" >&2; exit 2 ;;
+	esac
+	shift
+done
+
+find_make() {
+	for candidate in "${MAKE:-}" "$HOME/.local/share/mise/installs/make/4.4.1/bin/make" /usr/bin/make /bin/make; do
+		[ -n "$candidate" ] && [ -x "$candidate" ] && { echo "$candidate"; return 0; }
+	done
+	return 1
+}
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+SRC=$CONFIG
+if [ -z "$SRC" ]; then
+	if [ -f "$TREE/out/.config" ]; then
+		SRC=$TREE/out/.config
+	elif [ -f "$TREE/.config" ]; then
+		SRC=$TREE/.config
+	elif [ -f "$OUT" ]; then
+		# Idempotent regeneration from the committed canonical file.
+		SRC=$OUT
+	else
+		echo "no kernel config found (pass --config or --tree)" >&2
+		exit 1
+	fi
+fi
+[ -f "$SRC" ] || { echo "missing config source: $SRC" >&2; exit 1; }
+
+if [ -n "$USE_MAKE" ]; then
+	MK=$(find_make) || { echo "make not found for --use-make" >&2; exit 1; }
+	TC=$ROOT/build/toolchain/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu/bin
+	[ -d "$TC" ] && export PATH=$TC:$PATH
+	export ARCH=arm64 CROSS_COMPILE=aarch64-none-linux-gnu- LC_ALL=C
+	cp "$SRC" "$TMP/.config"
+	"$MK" -s -C "$TREE" O="$TMP" savedefconfig
+	cp "$TMP/defconfig" "$TMP/.config"
+	"$MK" -s -C "$TREE" O="$TMP" olddefconfig
+	SRC=$TMP/.config
+fi
+
+python3 - "$SRC" "$ADDITIONS" "$OUT" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+src, additions_path, out = map(Path, sys.argv[1:4])
+entry_re = re.compile(r'^(CONFIG_[A-Za-z0-9_]+)=(.*)$')
+unset_re = re.compile(r'^# (CONFIG_[A-Za-z0-9_]+) is not set$')
+volatile_prefixes = (
+    'CONFIG_CC_VERSION_TEXT', 'CONFIG_CC_IS_', 'CONFIG_GCC_VERSION',
+    'CONFIG_CLANG_VERSION', 'CONFIG_AS_IS_', 'CONFIG_AS_VERSION',
+    'CONFIG_LD_IS_', 'CONFIG_LD_VERSION', 'CONFIG_LLD_VERSION',
+    'CONFIG_RUSTC_', 'CONFIG_CC_CAN_LINK', 'CONFIG_CC_HAS_',
+)
+build_paths = {
+    'CONFIG_INITRAMFS_SOURCE': '""',
+    'CONFIG_EXTRA_FIRMWARE_DIR': '""',
+    # Firmware embedding is set by the device build (bigOS) or shipped in
+    # the rootfs (pmOS); keep the canonical config path-independent.
+    'CONFIG_EXTRA_FIRMWARE': '""',
+    # bigOS sets its own -zboot localversion and forced cmdline in
+    # scripts/build-boot.sh; the shared/pMOS config stays neutral so a
+    # Nura/Cheip bootloader cmdline (root=..., etc.) is honoured.
+    'CONFIG_CMDLINE': '""',
+    'CONFIG_LOCALVERSION': '""',
+}
+forced_unset = {'CONFIG_CMDLINE_FORCE'}
+
+def parse(lines):
+    values = {}
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            continue
+        m = entry_re.match(line)
+        if m:
+            key, val = m.group(1), m.group(2)
+            if any(key.startswith(p) for p in volatile_prefixes):
+                continue
+            if key in forced_unset:
+                continue
+            if key in build_paths:
+                values[key] = f'{key}={build_paths[key]}'
+            else:
+                values[key] = line
+            continue
+        m = unset_re.match(line)
+        if m:
+            key = m.group(1)
+            values[key] = line
+    return values
+
+values = parse(src.read_text().splitlines())
+for key in forced_unset:
+    values[key] = f'# {key} is not set'
+if additions_path.exists():
+    for raw in additions_path.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            # keep "# CONFIG_X is not set" additions, skip comments
+            m = unset_re.match(line)
+            if not m:
+                continue
+        m = entry_re.match(line)
+        if m:
+            values[m.group(1)] = line
+            continue
+        m = unset_re.match(line)
+        if m:
+            values[m.group(1)] = line
+
+out.parent.mkdir(parents=True, exist_ok=True)
+with out.open('w') as fh:
+    fh.write('# Canonical kernel config for bigOS (generated by scripts/export-kernel-config.sh).\n')
+    fh.write('# Toolchain probe lines and build-host paths are intentionally omitted;\n')
+    fh.write('# local deltas live in config-additions and are applied last.\n')
+    for key in sorted(values):
+        fh.write(values[key] + '\n')
+print(f'export-kernel-config: wrote {out} ({len(values)} symbols)')
+PY

@@ -26,10 +26,38 @@ jobs:
           python3 bigos/tools/gates.py device
           python3 -m bigos.cli device-validate devices/qemu-virt/device.toml
           python3 -m bigos.cli device-validate devices/samsung-starlte/device.toml
+          scripts/validate-device.sh qemu-virt
+          scripts/validate-device.sh samsung-starlte
       - name: Unit tests (provisioning, sandbox, portals, iald, mediad, hwguard)
         run: python3 -m unittest discover -s tests -v
       - name: Profile gate (prod omits rescue resources)
         run: python3 bigos/tools/gates.py profile --profile prod
+
+  device-packaging-gates:
+    name: Device packaging, patch queue and boot manifest validation
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate metadata, patch headers, config symbols and boot manifest
+        run: |
+          scripts/validate-device.sh qemu-virt
+          scripts/validate-device.sh samsung-starlte
+          python3 bigos/tools/gates.py device
+      - name: Patch series applies cleanly to pinned Linux v7.1 tag
+        run: |
+          curl -fsSL -o linux-7.1.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.1.tar.xz
+          tar -xf linux-7.1.tar.xz
+          git -C linux-7.1 init -q
+          git -C linux-7.1 config user.email ci@example.invalid
+          git -C linux-7.1 config user.name ci
+          git -C linux-7.1 add -A
+          git -C linux-7.1 commit -qm "linux v7.1"
+          BIGOS_KERNEL_TREE=$PWD/linux-7.1 scripts/validate-device.sh samsung-starlte
 
   qemu-security-gate:
     name: QEMU build and in-image security gate (prod profile)

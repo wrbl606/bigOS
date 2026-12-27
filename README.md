@@ -66,11 +66,11 @@ From a Galaxy S9 running ztOS (taken from the live display with `scripts/phone-g
 | | |
 |---|---|
 | `ial/` | ztOSIAL: the hardware interfaces between the GSI and a phone ([ial/README.md](ial/README.md)) |
-| `devices/` | device layers: `samsung-starlte` (the S9) and `qemu-virt` |
+| `devices/` | device layers + pmOS/Nura-style hardware packaging: `samsung-starlte` (the S9: `kernel/`, `device-samsung-starlte/`, `boot/`) and `qemu-virt` |
 | `installer/` | `ztos`, the installer: builds ztOS and installs it in QEMU or on the phone |
 | `os/` | what makes the system bigOS/ztOS: package lists, identity, session, default tiles, fonts |
 | `ztmetro/` | the shell, its toolkit (ZrnMetroCore), Settings/Files/Camera/Sound and the system daemons (bundled Phone/Messaging/People/DevTest were dropped) |
-| `kernel/`, `initramfs/`, `scripts/` | the phone's boot image: mainline 7.1 with the Exynos 9810 drivers, the start-up program, flashing |
+| `kernel/`, `initramfs/`, `scripts/` | shared kernel helper/licence, the start-up program, build/flash/validation scripts (device kernel inputs live in `devices/<codename>/kernel/`) |
 | `audio/`, `modem/`, `sensors/`, `power/`, `leds/`, `haptics/`, `firmware/` | the phone's hardware support, as loadable kernel modules |
 | `rootfs/` | the phone's own system files (USB link, charger, fallbacks) |
 | `stock/` | the phone's stock firmware and its EFS backups: never modified |
@@ -122,7 +122,7 @@ builder.
 
 ## Status
 
-Samsung Galaxy S9 (SM-G960N, `starlte`, Exynos 9810), mainline Linux 7.1. In
+Samsung Galaxy S9 (SM-G960F, `starlte`, Exynos 9810), mainline Linux 7.1. In
 the style of postmarketOS's device pages: what was tried on the phone itself
 (*tested*) and what is written but not yet exercised with real use (*untested*).
 
@@ -252,7 +252,7 @@ with two GPUs) make QEMU stop with `eglMakeCurrent failed: EGL_BAD_ACCESS`.
 ## The phone port: mainline Arch Linux ARM on a Galaxy S9
 
 Arch Linux ARM on **mainline Linux 7.1**, booting from the phone's internal UFS
-on a Samsung Galaxy S9, **SM-G960N** (starlte, Exynos 9810). This is phase 1 of
+on a Samsung Galaxy S9, **SM-G960F** (starlte, Exynos 9810). This is phase 1 of
 [the spec](https://claude.ai/code/artifact/d8b8e60d-3e15-4597-a461-0315317ed0a0),
 with one change the spec did not anticipate: the kernel is mainline, not the
 downstream 4.9, so the spec's top risk — systemd 258 needing Linux ≥ 5.4 — does
@@ -314,7 +314,10 @@ Everything runs unprivileged on the build host; nothing needs sudo.
 
 | | |
 |---|---|
-| `scripts/build-boot.sh <name> [--fallback boot\|recovery] [--power] [--touch] [--cpufreq] [--gpu] [--decon] [--wlan] [--no-ufs] [--cmdline …]` | kernel + initramfs + uniLoader + Samsung boot image → `out/<name>.img` |
+| `scripts/build-device.sh <codename> [--boot-only] [--validate-only]` | standard device build: validates packaging, builds kernel/boot/rootfs → `out/<codename>/{boot.img,<codename>.img,SHA256SUMS,manifest.json}` |
+| `scripts/build-boot.sh <name> [--fallback boot\|recovery] [--power] [--touch] [--cpufreq] [--gpu] [--decon] [--wlan] [--no-ufs] [--cmdline …]` | kernel + initramfs + uniLoader + Samsung boot image from `devices/samsung-starlte/{kernel,boot}/` → `out/<name>.img` |
+| `scripts/validate-device.sh <codename>` | deviceinfo/device.toml agreement, patch queue headers + `git apply --check`, canonical config symbols, boot manifest, licence/provenance |
+| `scripts/export-kernel-config.sh` | regenerate the deterministic canonical kernel config from a resolved config + `config-additions` |
 | `scripts/build-arch-root.sh [size]` | Arch Linux ARM tarball → ext4 image labelled `ZR_ARCH` (fakeroot + `mke2fs -d`, no loop mount, no chroot) |
 | `scripts/backup-starlte.sh [PARTITION...]` | save stock `BOOT`, `RECOVERY` and `EFS` (or named partitions) from TWRP to `stock/`, verified |
 | `scripts/flash.sh BOOT\|RECOVERY <image>` | write a boot image from TWRP over adb, with readback verification |
@@ -325,8 +328,9 @@ Everything runs unprivileged on the build host; nothing needs sudo.
 | `scripts/flash-root.sh [image]` | the same from the dev rescue shell over USB networking |
 | `scripts/dev/psh.py 'command'` | run one command in the rescue shell (telnet over USB) |
 | `scripts/dev/ssh-pw.py <user> <pw[,pw2]> <host> 'command'` | ssh with a password and `su`, without sshpass |
-| `kernel/make-dts.py` | derive the starlte device tree from the S9+ one; every edit is asserted |
-| `kernel/uniloader-failsafe.py` | patch the watchdog + fallback-target writes into uniLoader's first board hook |
+| `devices/samsung-starlte/kernel/dts/make-dts.py` | derive the starlte device tree from the S9+ one; every edit is asserted |
+| `devices/samsung-starlte/boot/uniloader/0001-*.patch` | plain patch (not a Python mutator) for the uniLoader watchdog/fallback hook; `boot/boot-image.json` selects the fallback target |
+| `devices/samsung-starlte/kernel/patches/0001..0024-*.patch` | ordered plain Linux 7.1 patch series (DECON/display, UFS, PCIe, touch, suspend, GPIO and driver imports) |
 
 Build inputs live in `build/` (kernel tree, toolchain, busybox, the ALARM
 tarball) and are not in the repository. The ALARM tarball's GPG signature was
@@ -335,17 +339,22 @@ verified against the Arch Linux ARM build key `68B3 537F 39A3 13B3 E574 D067
 
 ## Build switches
 
-Each block that can hang the bus when it is read while gated is a switch, off
-unless asked for, and the device tree and the kernel config are flipped
-together:
+The canonical config `devices/samsung-starlte/kernel/config-postmarketos-exynos9810.aarch64`
+and `config-additions` describe the production kernel; the device tree and
+the kernel config are flipped together for bring-up images:
 
     scripts/build-boot.sh zboot-full2 --fallback recovery \
         --power --touch --cpufreq --gpu --decon --wlan
 
+or use the standard device entry point:
+
+    scripts/build-device.sh samsung-starlte
+
 ## What differs from the S9+ port it is built on
 
-`kernel/make-dts.py` turns `exynos9810-star2lte.dts` into the starlte tree and
-fails loudly if an upstream change moves anything it edits:
+`devices/samsung-starlte/kernel/dts/make-dts.py` turns `exynos9810-star2lte.dts`
+into the starlte tree and fails loudly if an upstream change moves anything it
+edits:
 
 * 4 GB of RAM, so the memory bank at `0x9_00000000` is removed (the S9+ has one
   more);

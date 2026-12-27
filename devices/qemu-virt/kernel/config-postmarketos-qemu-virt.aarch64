@@ -1,0 +1,7 @@
+# Minimal canonical config placeholder for qemu-virt. The emulator boots the
+# distribution kernel; this file keeps the device metadata contract uniform.
+CONFIG_DRM=y
+CONFIG_EXT4_FS=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_VIRTIO_NET=y
+CONFIG_VIRTIO_GPU=y

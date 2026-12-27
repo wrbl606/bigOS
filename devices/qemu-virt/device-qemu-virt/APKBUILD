@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-2.0-only
+pkgname=device-qemu-virt
+pkgver=0.1
+pkgrel=0
+pkgdesc="QEMU virt virtual phone device package"
+url="https://github.com/Zerone-Laboratories"
+arch="aarch64"
+license="GPL-2.0-only"
+depends=""
+source="deviceinfo
+	modules-initfs"
+builddir="$srcdir"
+options="!check !strip"
+
+package() {
+	install -Dm644 "$srcdir/deviceinfo" "$pkgdir/usr/share/deviceinfo/${pkgname}/deviceinfo"
+	install -Dm644 "$srcdir/modules-initfs" "$pkgdir/usr/share/mkinitfs/modules-initfs"
+}

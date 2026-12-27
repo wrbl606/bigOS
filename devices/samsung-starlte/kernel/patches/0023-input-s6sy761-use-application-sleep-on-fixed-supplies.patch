@@ -1,0 +1,120 @@
+From 1b8a38693d8819c709015b6a724af81e799a37cd Mon Sep 17 00:00:00 2001
+From: Ometh Abeyrathne <ometha12@gmail.com>
+Date: Sun, 27 Dec 2026 07:36:02 +0000
+Subject: [PATCH 0023/0024] input: s6sy761: use application sleep and preserve runtime PM
+
+The S9 always powers the touch rails, so there is no boot-complete
+event on resume. Use the controller's application sleep protocol,
+stop sensing and clear the FIFO before sleep, and preserve runtime-PM
+state across system suspend.
+
+Source: ztOS/bigOS kernel/patch-touch-suspend.py
+Licence: GPL-2.0-only
+---
+ drivers/input/touchscreen/s6sy761.c | 53 +++++++++++++++++++++++------
+ 1 file changed, 42 insertions(+), 11 deletions(-)
+
+diff --git a/drivers/input/touchscreen/s6sy761.c b/drivers/input/touchscreen/s6sy761.c
+index e1518a75a..e7fce6451 100644
+--- a/drivers/input/touchscreen/s6sy761.c
++++ b/drivers/input/touchscreen/s6sy761.c
+@@ -259,7 +259,16 @@ static int s6sy761_input_open(struct input_dev *dev)
+ {
+ 	struct s6sy761_data *sdata = input_get_drvdata(dev);
+ 
+-	return i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_ON);
++	int ret;
++
++	/* Keep runtime PM aware of an open input device across system sleep. */
++	ret = pm_runtime_resume_and_get(&sdata->client->dev);
++	if (ret < 0)
++		return ret;
++	ret = i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_ON);
++	if (ret)
++		pm_runtime_put(&sdata->client->dev);
++	return ret;
+ }
+ 
+ static void s6sy761_input_close(struct input_dev *dev)
+@@ -270,6 +279,7 @@ static void s6sy761_input_close(struct input_dev *dev)
+ 	ret = i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_OFF);
+ 	if (ret)
+ 		dev_err(&sdata->client->dev, "failed to turn off sensing\n");
++	pm_runtime_put(&sdata->client->dev);
+ }
+ 
+ static ssize_t s6sy761_sysfs_devid(struct device *dev,
+@@ -462,6 +472,7 @@ static int s6sy761_probe(struct i2c_client *client)
+ 	if (err)
+ 		return err;
+ 
++	pm_runtime_set_active(&client->dev);
+ 	pm_runtime_enable(&client->dev);
+ 
+ 	return 0;
+@@ -475,35 +486,55 @@ static void s6sy761_remove(struct i2c_client *client)
+ static int s6sy761_runtime_suspend(struct device *dev)
+ {
+ 	struct s6sy761_data *sdata = dev_get_drvdata(dev);
++	int ret;
+ 
+-	return i2c_smbus_write_byte_data(sdata->client,
+-				S6SY761_APPLICATION_MODE, S6SY761_APP_SLEEP);
++	ret = i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_OFF);
++	if (ret)
++		return ret;
++	ret = i2c_smbus_write_byte(sdata->client, S6SY761_CLEAR_EVENT_STACK);
++	if (!ret)
++		ret = i2c_smbus_write_byte_data(sdata->client,
++			S6SY761_APPLICATION_MODE, S6SY761_APP_SLEEP);
++	if (ret)
++		i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_ON);
++	return ret;
+ }
+ 
+ static int s6sy761_runtime_resume(struct device *dev)
+ {
+ 	struct s6sy761_data *sdata = dev_get_drvdata(dev);
++	int ret;
+ 
+-	return i2c_smbus_write_byte_data(sdata->client,
+-				S6SY761_APPLICATION_MODE, S6SY761_APP_NORMAL);
++	ret = i2c_smbus_write_byte_data(sdata->client,
++		S6SY761_APPLICATION_MODE, S6SY761_APP_NORMAL);
++	if (ret)
++		return ret;
++	return i2c_smbus_write_byte(sdata->client, S6SY761_SENSE_ON);
+ }
+ 
++/* zboot: fixed touch supplies stay on across system suspend. There is no
++ * new boot-complete event on resume; use the existing application sleep
++ * protocol and preserve runtime-PM state instead of expecting a power cycle. */
+ static int s6sy761_suspend(struct device *dev)
+ {
+ 	struct s6sy761_data *sdata = dev_get_drvdata(dev);
++	int ret;
+ 
+-	s6sy761_power_off(sdata);
+-
+-	return 0;
++	disable_irq(sdata->client->irq);
++	ret = pm_runtime_force_suspend(dev);
++	if (ret)
++		enable_irq(sdata->client->irq);
++	return ret;
+ }
+ 
+ static int s6sy761_resume(struct device *dev)
+ {
+ 	struct s6sy761_data *sdata = dev_get_drvdata(dev);
++	int ret = pm_runtime_force_resume(dev);
+ 
+-	enable_irq(sdata->client->irq);
+-
+-	return s6sy761_power_on(sdata);
++	if (!ret)
++		enable_irq(sdata->client->irq);
++	return ret;
+ }
+ 
+ static const struct dev_pm_ops s6sy761_pm_ops = {

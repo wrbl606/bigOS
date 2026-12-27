@@ -1,0 +1,65 @@
+# Out-of-tree bigOS kernel module manifest for Samsung Galaxy S9 (starlte).
+# Modules needed for boot/display/touch/USB/charging are built in (=y) by the
+# canonical kernel config; the remaining out-of-tree modules are listed here
+# with build dirs, config symbols and load policies.
+schema = 1
+
+[policy]
+load_root = "/usr/lib/modules/7.1.0-zboot/extra"
+never_rmmod = true
+bigos_hwguard = "devices/samsung-starlte/driver-guards.toml"
+
+[modules.prebuilts]
+description = "prebuilt extra modules from prebuilts/modules"
+build_dir = "prebuilts/modules"
+config_symbols = ["CONFIG_ZRN_MODEM", "CONFIG_ZRN_BBD", "CONFIG_ZRN_FLASH", "CONFIG_ZRN_HAPTIC", "CONFIG_ZRN_LED"]
+load_policy = "bigOS device layer installs; hwguard guards crash loops"
+
+[modules.power]
+description = "idle/hotplug/RTC helpers"
+build_dir = "power"
+glob = ["idle/zrn-cpuidle.ko", "hotplug/zrn-hotplug.ko", "rtc/zrn-exynos-rtc.ko"]
+config_symbols = ["CONFIG_ZRN_CPUIDLE", "CONFIG_ZRN_HOTPLUG", "CONFIG_ZRN_RTC"]
+load_policy = "zrn-hotplug loaded before core offlining; never rmmod"
+
+[modules.haptics]
+description = "CS40L25 haptics"
+build_dir = "haptics"
+glob = ["zrn-haptic.ko"]
+config_symbols = ["CONFIG_ZRN_HAPTIC"]
+load_policy = "generic IAL Haptics1"
+
+[modules.leds]
+description = "MAX77705 flash/torch LED"
+build_dir = "leds"
+glob = ["zrn-led.ko", "zrn-flash.ko"]
+config_symbols = ["CONFIG_ZRN_LED", "CONFIG_ZRN_FLASH"]
+load_policy = "modules-load.d/zrn-flash.conf"
+
+[modules.sensors]
+description = "Samsung sensor hub"
+build_dir = "sensors"
+glob = ["driver/zrn-bbd.ko"]
+config_symbols = ["CONFIG_ZRN_BBD"]
+load_policy = "hwguard crash-loop mark before load"
+
+[modules.audio]
+description = "CS47L93/ABOX Cirrus audio"
+build_dir = "audio"
+glob = ["driver/snd-zrn-abox.ko", "modules/*.ko"]
+config_symbols = ["CONFIG_SND_ZRN_ABOX", "CONFIG_SND_SOC_CS47L93"]
+load_policy = "hwguard crash-loop mark before load"
+
+[modules.modem]
+description = "Shannon modem bridge"
+build_dir = "modem"
+glob = ["zrn-modem/zrn-modem.ko"]
+config_symbols = ["CONFIG_ZRN_MODEM"]
+load_policy = "hwguard crash-loop mark before load"
+
+[modules.score]
+description = "ztOS score networking helper"
+build_dir = "score"
+glob = ["driver/zrn-score.ko"]
+config_symbols = ["CONFIG_ZRN_SCORE"]
+load_policy = "modules-load.d/zrn-score.conf"

@@ -1,0 +1,101 @@
+From 7534203725830dc6b74a021b3c7fb6f183703bf8 Mon Sep 17 00:00:00 2001
+From: SheroAbi <187966380+SheroAbi@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 07:35:12 +0000
+Subject: [PATCH 0008/0024] arm64: kernel: apply Exynos 9810 vendor PMU defaults before
+ CPU_ON
+
+Without these six PMU writes CPU4-7 take CPU_ON but never reach
+secondary_start_kernel. The values are the CPUCL1 entries of Samsung's
+4.9.59 pmucal_lpm_init, applied when the early command line requests
+s9p_vendor_m3_defaults.
+
+Source: SheroAbi/galaxy-s9plus-mainline-linux @ bcee601
+        scripts/build/patch_tree.py
+Licence: GPL-2.0-only
+---
+ arch/arm64/kernel/psci.c | 62 +++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 61 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/kernel/psci.c b/arch/arm64/kernel/psci.c
+index fabd732d0..b7251d0cd 100644
+--- a/arch/arm64/kernel/psci.c
++++ b/arch/arm64/kernel/psci.c
+@@ -10,6 +10,7 @@
+ 
+ #include <linux/init.h>
+ #include <linux/of.h>
++#include <linux/io.h>
+ #include <linux/smp.h>
+ #include <linux/delay.h>
+ #include <linux/psci.h>
+@@ -36,10 +37,69 @@ static int __init cpu_psci_cpu_prepare(unsigned int cpu)
+ 	return 0;
+ }
+ 
++/* S9P-VENDOR-DEFAULTS: Samsung 4.9.59 pmucal_lpm_init, CPUCL1 entries. */
++static bool s9p_vendor_m3_defaults;
++
++static int __init s9p_vendor_m3_defaults_param(char *unused)
++{
++	s9p_vendor_m3_defaults = true;
++	return 0;
++}
++early_param("s9p_vendor_m3_defaults", s9p_vendor_m3_defaults_param);
++
++static int s9p_apply_vendor_m3_defaults(unsigned int cpu)
++{
++	static const struct {
++		u32 offset, mask, value;
++	} seq[] = {
++		/* CPU_QCH_CLUSTER1_NONCPU_SYS_PWR_REG */
++		{ 0x1088, 0xff000000, 0x8d000000 },
++		/* MEMORY_CLUSTER1_CPU[0..3]_OPTION and NONCPU_OPTION */
++		{ 0x2114, 3, 2 },
++		{ 0x2180, 3, 2 },
++		{ 0x21ec, 3, 2 },
++		{ 0x2258, 3, 2 },
++		{ 0x2384, 3, 2 },
++	};
++	void __iomem *pmu;
++	unsigned int i;
++	int err = 0;
++
++	if (!s9p_vendor_m3_defaults ||
++	    !of_machine_is_compatible("samsung,exynos9810") ||
++	    (cpu_logical_map(cpu) & ~3ULL) != 0x100)
++		return 0;
++	pmu = ioremap(0x14060000, 0x8000);
++	if (!pmu)
++		return -ENOMEM;
++	for (i = 0; i < ARRAY_SIZE(seq); i++) {
++		u32 before = readl(pmu + seq[i].offset);
++		u32 after;
++
++		writel((before & ~seq[i].mask) | seq[i].value,
++		       pmu + seq[i].offset);
++		after = readl(pmu + seq[i].offset);
++		pr_info("S9P vendor PMU %04x: %08x -> %08x mask=%08x\n",
++			seq[i].offset, before, after, seq[i].mask);
++		if ((after & seq[i].mask) != seq[i].value) {
++			err = -EIO;
++			break;
++		}
++	}
++	dsb(sy);
++	iounmap(pmu);
++	return err;
++}
++/* S9P-VENDOR-DEFAULTS-END */
++
+ static int cpu_psci_cpu_boot(unsigned int cpu)
+ {
+ 	phys_addr_t pa_secondary_entry = __pa_symbol(secondary_entry);
+-	int err = psci_ops.cpu_on(cpu_logical_map(cpu), pa_secondary_entry);
++	int err = s9p_apply_vendor_m3_defaults(cpu);
++
++	if (err)
++		return err;
++	err = psci_ops.cpu_on(cpu_logical_map(cpu), pa_secondary_entry);
+ 	if (err && err != -EPERM)
+ 		pr_err("failed to boot CPU%d (%d)\n", cpu, err);
+ 

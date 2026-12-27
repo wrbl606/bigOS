@@ -1,0 +1,56 @@
+From f52cd7ecff222e06069dc77efc7ba1082aef6fa3 Mon Sep 17 00:00:00 2001
+From: Ometh Abeyrathne <ometha12@gmail.com>
+Date: Sun, 27 Dec 2026 07:36:02 +0000
+Subject: [PATCH 0024/0024] pinctrl: samsung: restore opted-in Exynos 9810 GPIOs in
+ resume_noirq
+
+PCI config accesses happen in resume_noirq, so the WLAN PERST/enable
+GPIO controller state must be restored before that phase. Only
+controllers matching samsung,exynos9810-pinctrl with
+samsung,noirq-resume opt in; other controllers keep late/early order.
+
+Source: ztOS/bigOS kernel/patch-pinctrl-resume.py
+Licence: GPL-2.0-only
+---
+ drivers/pinctrl/samsung/pinctrl-samsung.c | 26 ++++++++++++++++++++++-
+ 1 file changed, 25 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/pinctrl/samsung/pinctrl-samsung.c b/drivers/pinctrl/samsung/pinctrl-samsung.c
+index 5ac6f6b02..74f049081 100644
+--- a/drivers/pinctrl/samsung/pinctrl-samsung.c
++++ b/drivers/pinctrl/samsung/pinctrl-samsung.c
+@@ -1524,9 +1524,33 @@ static const struct of_device_id samsung_pinctrl_dt_match[] = {
+ 	{},
+ };
+ 
++/* PCI config accesses happen in resume_noirq. The WLAN PERST/enable
++ * GPIOs must have their saved mux/data restored before that phase. Other
++ * controllers and other SoCs keep the existing late/early ordering. */
++static bool __maybe_unused samsung_pinctrl_resume_in_noirq(struct device *dev)
++{
++	return of_device_is_compatible(dev->of_node, "samsung,exynos9810-pinctrl") &&
++		of_property_read_bool(dev->of_node, "samsung,noirq-resume");
++}
++
++static int __maybe_unused samsung_pinctrl_resume_noirq(struct device *dev)
++{
++	if (samsung_pinctrl_resume_in_noirq(dev))
++		return samsung_pinctrl_resume(dev);
++	return 0;
++}
++
++static int __maybe_unused samsung_pinctrl_resume_early(struct device *dev)
++{
++	if (samsung_pinctrl_resume_in_noirq(dev))
++		return 0;
++	return samsung_pinctrl_resume(dev);
++}
++
+ static const struct dev_pm_ops samsung_pinctrl_pm_ops = {
+ 	SET_LATE_SYSTEM_SLEEP_PM_OPS(samsung_pinctrl_suspend,
+-				     samsung_pinctrl_resume)
++				     samsung_pinctrl_resume_early)
++	SET_NOIRQ_SYSTEM_SLEEP_PM_OPS(NULL, samsung_pinctrl_resume_noirq)
+ };
+ 
+ static struct platform_driver samsung_pinctrl_driver = {

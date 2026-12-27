@@ -1,0 +1,93 @@
+From 58f9ef2ce8738005c5ffcd6f19a856404368f1b8 Mon Sep 17 00:00:00 2001
+From: SheroAbi <187966380+SheroAbi@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 07:36:00 +0000
+Subject: [PATCH 0015/0024] i2c: exynos5: add Exynos 9810 timing and timeout diagnostics
+
+The 9810 HSI2C controller is the AutoV9 timing generation with
+SCL = IPCLK / ((CLK_DIV + 1) * 16), not the Exynos 8895 formula. Add
+the vendor timing calculation and poll/log register state when a
+transfer completes without its interrupt.
+
+Source: SheroAbi/galaxy-s9plus-mainline-linux @ bcee601
+        scripts/build/patch_tree.py
+Licence: GPL-2.0-only
+---
+ drivers/i2c/busses/i2c-exynos5.c | 48 +++++++++++++++++++++++++++-----
+ 1 file changed, 41 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/i2c/busses/i2c-exynos5.c b/drivers/i2c/busses/i2c-exynos5.c
+index 9c1c5f3c0..2c52cdacf 100644
+--- a/drivers/i2c/busses/i2c-exynos5.c
++++ b/drivers/i2c/busses/i2c-exynos5.c
+@@ -9,6 +9,7 @@
+ #include <linux/module.h>
+ 
+ #include <linux/i2c.h>
++#include <linux/kernel_stat.h> /* S9P_I2C_DIAG */
+ #include <linux/time.h>
+ #include <linux/interrupt.h>
+ #include <linux/delay.h>
+@@ -317,14 +318,30 @@ static int exynos5_i2c_set_timing(struct exynos5_i2c *i2c, bool hs_timings)
+ 	 * Result of (N + M) is always 8.
+ 	 * In general case, we don't need to control timing_s1 and timing_s2.
+ 	 */
+-	if (i2c->variant->hw == I2C_TYPE_EXYNOSAUTOV9) {
+-		div = ((clkin / (16 * i2c->op_clock)) - 1);
+-		i2c_timing_s3 = div << 16;
++	if (i2c->variant->hw == I2C_TYPE_EXYNOSAUTOV9) { /* S9P_I2C_TIMING */
++		unsigned int mhz = clkin / 1000000, n, s1, s2, s3;
++		void __iomem *r1 = i2c->regs + (hs_timings ? HSI2C_TIMING_HS1 : HSI2C_TIMING_FS1);
++		void __iomem *r2 = i2c->regs + (hs_timings ? HSI2C_TIMING_HS2 : HSI2C_TIMING_FS2);
++		void __iomem *r3 = i2c->regs + (hs_timings ? HSI2C_TIMING_HS3 : HSI2C_TIMING_FS3);
++
++		/* vendor: div = ipclk / (op * 15), shapes from ipclk in MHz */
++		div = (clkin / (op_clk * 15)) & 0xff;
+ 		if (hs_timings)
+-			writel(i2c_timing_s3, i2c->regs + HSI2C_TIMING_HS3);
++			n = (7 * mhz) / ((div + 1) * 100);
+ 		else
+-			writel(i2c_timing_s3, i2c->regs + HSI2C_TIMING_FS3);
+-
++			n = (9 * mhz) / ((div + 1) * 10);
++		if (n > 7)
++			n = 7;
++		s2 = ((0xffffffffu >> n) << n) & 0xff;		/* TSCL_H */
++		n = n ? n - 1 : 0;
++		s1 = ((0xffffffffu >> n) << n) & 0xff;		/* TSTART_HD */
++		s3 = (readl(r3) & ~0x00ff0000) | (div << 16);
++		writel(s3, r3);
++		writel((readl(r2) & ~0xff) | s2, r2);
++		writel((readl(r1) & ~0x00ff0000) | (s1 << 16), r1);
++		dev_info(i2c->dev, "S9P timing %s: ipclk=%u op=%u div=%u -> scl=%u Hz, t1=%08x t2=%08x t3=%08x\n",
++			 hs_timings ? "HS" : "FS", clkin, op_clk, div,
++			 clkin / ((div + 1) * 16), readl(r1), readl(r2), readl(r3));
+ 		return 0;
+ 	}
+ 
+@@ -808,8 +825,25 @@ static int exynos5_i2c_xfer_msg(struct exynos5_i2c *i2c,
+ 		time_left = exynos5_i2c_poll_irqs_timeout(i2c,
+ 							  EXYNOS5_I2C_TIMEOUT);
+ 
+-	if (time_left == 0)
++	if (time_left == 0 && !i2c->atomic &&
++	    exynos5_i2c_poll_irqs_timeout(i2c, msecs_to_jiffies(20))) {
++		dev_warn_once(i2c->dev, "S9P: transfer finished but its interrupt (%d, %u so far) never arrived; polled\n",
++			      i2c->irq, kstat_irqs_usr(i2c->irq));
++		time_left = 1;
++	}
++	if (time_left == 0) {
+ 		ret = -ETIMEDOUT;
++		dev_err(i2c->dev, "S9P %s addr=%02x len=%d irq=%d(%u): ctl=%08x fifoctl=%08x inten=%08x intst=%08x fifost=%08x conf=%08x auto=%08x to=%08x trans=%08x fs=%08x/%08x/%08x usi_con=%08x usi_opt=%08x\n",
++			(msgs->flags & I2C_M_RD) ? "rd" : "wr", msgs->addr, msgs->len,
++			i2c->irq, kstat_irqs_usr(i2c->irq),
++			readl(i2c->regs + 0x00), readl(i2c->regs + 0x04),
++			readl(i2c->regs + 0x20), readl(i2c->regs + 0x24),
++			readl(i2c->regs + 0x30), readl(i2c->regs + 0x40),
++			readl(i2c->regs + 0x44), readl(i2c->regs + 0x48),
++			readl(i2c->regs + 0x50), readl(i2c->regs + 0x60),
++			readl(i2c->regs + 0x64), readl(i2c->regs + 0x68),
++			readl(i2c->regs + 0xc4), readl(i2c->regs + 0xc8));
++	}
+ 	else
+ 		ret = i2c->state;
+ 

@@ -84,7 +84,7 @@ Build in strict levels—never add later-level features until earlier security g
 ### Track B — Galaxy S9 (`starlte`, Mainline 7.1)
 - **Phase 4 (Kernel, Boot & Vendor Containment):** Verify `CONFIG_USER_NS`, `CONFIG_SECCOMP_FILTER`, `CONFIG_SECURITY_LANDLOCK`, and `/sys/kernel/security/lsm`. Only write `BOOT`/`USERDATA` (stock `SYSTEM`/`VENDOR`/`EFS` untouched). Preserve crash-loop mark files (`/var/lib/ztoscorenetworking/modem-loading`, `/var/lib/ztoscsf-sensorhub/loading`, `/var/lib/ztoscirrusaudio/loading`), never `rmmod` hardware modules (reboot instead), load `zrn-hotplug.ko` before offlining cores, keep TWRP recovery pass-through note (`systemctl reboot --reboot-argument=recovery`). Confine proprietary `cbd` and `lhd` (off RO `zrn-android-root`) inside restricted systemd units.
   *Gate:* Phase 1–2 security checks pass on live `starlte` with 0 failed systemd units.
-- **Phase 5 (Display, Power & Mali):** Port `kernel/patch-decon-flip.py` and `PAN_MESA_DEBUG=noafbc` via device-layer env; verify `zrn-cpuidle` (C2) + `zrnperfd` idle power-down and speaker/BT playback soak.
+- **Phase 5 (Display, Power & Mali):** Port the DECON flip fixes (`devices/samsung-starlte/kernel/patches/0004-drm-s9p-complete-page-flips-in-one-refresh.patch`) and `PAN_MESA_DEBUG=noafbc` via device-layer env; verify `zrn-cpuidle` (C2) + `zrnperfd` idle power-down and speaker/BT playback soak.
   *Gate:* Multi-hour screen-off audio soak over speaker (`MAX98512`, capped volume) and paired BT with 60 fps UI and no streaking.
 - **Phase 6 (3.5 mm Jack — `CS47L93`):** (1) Audit `audio/` commits + stock 4.9 DT and SPI probe (`CONFIG_MFD_MADERA`, `CONFIG_MFD_CS47L92`, `CONFIG_SND_SOC_CS47L92`); (2) manual `snd-zrn-abox` → `HPOUT` route (**SAFETY:** test with cheap disposable wired headphones at minimum gain, NOT in ears, until calibrated); (3) Madera `HPDET`/`MICD` auto-detect (distinct from Arizona `arizona-jack.c`), TRRS mic, buttons, WirePlumber switching + unplug auto-pause.
 - **Phase 7 (Storage & Levels 2–3):** Wire `fscrypt` onto `/var/lib/bigos/apps/<app_id>/`; document physical TWRP/bootloader threat model per device. Prototype Level 2–3 portal contracts against QEMU mocks before S9 drivers.
@@ -95,7 +95,7 @@ Build in strict levels—never add later-level features until earlier security g
 Encode every `starlte` quirk into reusable slots:
 - No backlight/gamma sysfs → `backlight_mode = "sysfs" | "compositor-quad"`, `color_tone_mode = "gamma" | "shader"` (`Display1`)
 - `PAN_MESA_DEBUG=noafbc` / Impeller flags → device `graphics-quirks.env` (never hardcoded in `bigos-core`)
-- `patch-decon-flip.py` → `devices/<id>/` kernel patch queue + 60 fps page-flip smoke test
+- DECON flip patch → `devices/<id>/kernel/patches/` numbered series + 60 fps page-flip smoke test
 - No true suspend (`zrn-cpuidle` C2 + `zrn-hotplug.ko`) → `suspend_mode = "c2-idle" | "s2idle" | "mem"`, `hotplug_requires_helper = bool` (`Power1`/`Perf1`)
 - No persistent RTC → `has_persistent_rtc = false` (NTP wait/gate + monotonic timers)
 - Stock `SYSTEM`/`VENDOR` daemons (`cbd`, `lhd`) → generic hardened `bigos-vendor-daemon@.service` template

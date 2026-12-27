@@ -1,0 +1,114 @@
+From b27765b6120de2d1d938d04365367b7d843456a5 Mon Sep 17 00:00:00 2001
+From: SheroAbi <187966380+SheroAbi@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 07:35:59 +0000
+Subject: [PATCH 0014/0024] drm: panfrost: restrict scanout buffers to DMA32 and add
+ diagnostics
+
+Keep Panfrost shmem mappings below 4 GB with __GFP_DMA32 so KMS can
+scan them out directly; make job-slot flush reduction switchable at
+runtime; record the submitting task on GPU faults. This is the port's
+validated Panfrost behaviour for the Mali-G72 on Exynos 9810.
+
+Source: SheroAbi/galaxy-s9plus-mainline-linux @ bcee601
+        scripts/build/patch_tree.py
+Licence: GPL-2.0-only
+---
+ drivers/gpu/drm/panfrost/panfrost_drv.c |  2 ++
+ drivers/gpu/drm/panfrost/panfrost_gem.c |  6 ++++++
+ drivers/gpu/drm/panfrost/panfrost_job.c | 10 +++++++++-
+ drivers/gpu/drm/panfrost/panfrost_job.h |  3 +++
+ 4 files changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/panfrost/panfrost_drv.c b/drivers/gpu/drm/panfrost/panfrost_drv.c
+index 074c0995d..2a7accc9e 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_drv.c
++++ b/drivers/gpu/drm/panfrost/panfrost_drv.c
+@@ -325,6 +325,8 @@ static int panfrost_ioctl_submit(struct drm_device *dev, void *data,
+ 	kref_init(&job->refcount);
+ 
+ 	job->pfdev = pfdev;
++	job->submitter_tgid = task_tgid_nr(current); /* S9P_JOB_OWNER */
++	get_task_comm(job->submitter_comm, current);
+ 	job->jc = args->jc;
+ 	job->requirements = args->requirements;
+ 	job->flush_id = panfrost_gpu_get_latest_flush_id(pfdev);
+diff --git a/drivers/gpu/drm/panfrost/panfrost_gem.c b/drivers/gpu/drm/panfrost/panfrost_gem.c
+index 3a7fce428..00b6b54ec 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_gem.c
++++ b/drivers/gpu/drm/panfrost/panfrost_gem.c
+@@ -4,6 +4,7 @@
+ 
+ #include <linux/cleanup.h>
+ #include <linux/err.h>
++#include <linux/pagemap.h> /* S9P_GEM_DMA32 */
+ #include <linux/slab.h>
+ #include <linux/dma-buf.h>
+ #include <linux/dma-mapping.h>
+@@ -488,6 +489,11 @@ panfrost_gem_create(struct drm_device *dev, size_t size, u32 flags)
+ 	if (IS_ERR(shmem))
+ 		return ERR_CAST(shmem);
+ 
++	/* S9P_GEM_DMA32: below 4 GB, so KMS can scan this out directly */
++	mapping_set_gfp_mask(shmem->base.filp->f_mapping,
++			     (mapping_gfp_mask(shmem->base.filp->f_mapping)
++			      & ~__GFP_HIGHMEM) | __GFP_DMA32);
++
+ 	bo = to_panfrost_bo(&shmem->base);
+ 	bo->noexec = !!(flags & PANFROST_BO_NOEXEC);
+ 	bo->is_heap = !!(flags & PANFROST_BO_HEAP);
+diff --git a/drivers/gpu/drm/panfrost/panfrost_job.c b/drivers/gpu/drm/panfrost/panfrost_job.c
+index d59b4863b..10709bdac 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_job.c
++++ b/drivers/gpu/drm/panfrost/panfrost_job.c
+@@ -44,6 +44,11 @@ struct panfrost_job_slot {
+ 	int irq;
+ };
+ 
++#include <linux/moduleparam.h> /* S9P_FLUSH */
++static bool s9p_flush_reduction = true;
++module_param_named(s9p_flush_reduction, s9p_flush_reduction, bool, 0644);
++MODULE_PARM_DESC(s9p_flush_reduction, "use JS_CONFIG_ENABLE_FLUSH_REDUCTION on GPUs that offer it (S9P experiment)");
++
+ static struct panfrost_job *
+ to_panfrost_job(struct drm_sched_job *sched_job)
+ {
+@@ -238,7 +243,7 @@ static int panfrost_job_hw_submit(struct panfrost_job *job, int js)
+ 		panfrost_get_job_chain_flag(job);
+ 
+ 	if (panfrost_has_hw_feature(pfdev, HW_FEATURE_FLUSH_REDUCTION))
+-		cfg |= JS_CONFIG_ENABLE_FLUSH_REDUCTION;
++		cfg |= s9p_flush_reduction ? JS_CONFIG_ENABLE_FLUSH_REDUCTION : 0; /* S9P_FLUSH */
+ 
+ 	if (panfrost_has_hw_issue(pfdev, HW_ISSUE_10649))
+ 		cfg |= JS_CONFIG_START_MMU;
+@@ -463,6 +468,9 @@ static void panfrost_job_handle_err(struct panfrost_device *pfdev,
+ 			job_read(pfdev, JS_HEAD_LO(js)),
+ 			job_read(pfdev, JS_TAIL_LO(js)));
+ 	} else {
++		/* S9P_JOB_OWNER: record the actual ioctl submitter. */
++		dev_err(pfdev->base.dev, "job owner=%s tgid=%d bos=%u jc=%#llx\n",
++			job->submitter_comm, job->submitter_tgid, job->bo_count, job->jc);
+ 		dev_err(pfdev->base.dev, "js fault, js=%d, status=%s, head=0x%x, tail=0x%x",
+ 			js, exception_name,
+ 			job_read(pfdev, JS_HEAD_LO(js)),
+diff --git a/drivers/gpu/drm/panfrost/panfrost_job.h b/drivers/gpu/drm/panfrost/panfrost_job.h
+index c3f57e41a..7c0b3fd97 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_job.h
++++ b/drivers/gpu/drm/panfrost/panfrost_job.h
+@@ -4,6 +4,7 @@
+ #ifndef __PANFROST_JOB_H__
+ #define __PANFROST_JOB_H__
+ 
++#include <linux/sched.h> /* S9P_JOB_OWNER_INCLUDE */
+ #include <uapi/drm/panfrost_drm.h>
+ #include <drm/gpu_scheduler.h>
+ 
+@@ -12,6 +13,8 @@ struct panfrost_gem_object;
+ struct panfrost_file_priv;
+ 
+ struct panfrost_job {
++	pid_t submitter_tgid; /* S9P_JOB_OWNER */
++	char submitter_comm[TASK_COMM_LEN];
+ 	struct drm_sched_job base;
+ 
+ 	struct kref refcount;

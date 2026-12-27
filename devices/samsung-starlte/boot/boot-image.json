@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "codename": "samsung-starlte",
+  "bootloader": {
+    "type": "uniloader",
+    "source": "third_party/s9plus/bootloader/uniLoader",
+    "defconfig": "star2lte_defconfig",
+    "patches": [
+      "uniloader/0001-arm64-samsung-starlte-arm-watchdog-failsafe.patch"
+    ],
+    "fallback_inform3_define": "STARLTE_FALLBACK_INFORM3",
+    "note": "Samsung S-Boot stays wrapped by uniLoader until direct heimdall-bootimg boot is proven on hardware."
+  },
+  "partitions": {
+    "boot": "BOOT",
+    "rootfs": "USERDATA",
+    "fallback": "RECOVERY"
+  },
+  "offsets": {
+    "base": "0x10000000",
+    "kernel": "0x00008000",
+    "ramdisk": "0x01000000",
+    "tags": "0x00000100",
+    "pagesize": 2048,
+    "sparse": true
+  },
+  "kernel_image": {
+    "mode": "built-in-initramfs",
+    "append_dtb": true,
+    "ramdisk_for_uniloader": "empty-gzip",
+    "cmdline": "console=tty0"
+  },
+  "fallback_target": "recovery",
+  "fallback_targets": {
+    "boot": "0x12345670",
+    "recovery": "0x12345674"
+  },
+  "watchdog": {
+    "kernel_margin_seconds": 60,
+    "uniloader_timeout_seconds": 30
+  },
+  "reference_image": "stock/RECOVERY.img",
+  "reference_note": "TWRP image supplies the Samsung header/DTB table sboot accepts; never committed (see .gitignore: stock/)."
+}

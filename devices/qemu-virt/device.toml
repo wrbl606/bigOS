@@ -7,6 +7,8 @@ schema = 1
 codename = "qemu-virt"
 name = "QEMU virtual phone"
 arch = "aarch64"
+screen_width = 540
+screen_height = 1110
 status = "tested"
 origin = "native"
 security_tier = "verified_boot"
@@ -20,6 +22,10 @@ mainline = true
 version = "7.1"
 soc = "qemu-virt"
 gpu_driver = "virtio-gpu"
+pmos_flavor = "postmarketos-qemu-virt"
+pmos_config = "kernel/config-postmarketos-qemu-virt.aarch64"
+config_additions = "kernel/config-additions"
+patches = "kernel/patches"
 
 [boot]
 flash_method = "qemu"
@@ -55,10 +61,6 @@ compositor_quad_dim = 0.0
 # No Mali-G72/Panfrost streak fix on virtio.
 quirks_env = ""
 impeller = true
-
-[kernel.patches]
-# Device-local kernel queue; QEMU uses the distribution kernel.
-queue = []
 
 [power]
 # QEMU can use ordinary s2idle; no Exynos C2/hotplug helper is required.

@@ -70,5 +70,6 @@ overlay is built without `-@`.
 - **SysMMUs:** `0x17880000` and `0x178a0000`, v7. They would remove the CMA
   pressure. Only about 37 MiB of the 320 MiB CMA is free while the browser
   runs.
-- **Bake-in:** nodes in `kernel/make-dts.py`, media config in
-  `scripts/build-boot.sh`, and firmware in the rootfs.
+- **Bake-in:** nodes in `devices/samsung-starlte/kernel/dts/make-dts.py`,
+  media config in `devices/samsung-starlte/kernel/config-additions`, and
+  firmware in the rootfs.

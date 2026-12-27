@@ -1,0 +1,1859 @@
+From cbcbf5fd5f0f00d72f9b0b8c3b5eea7294cbfe0a Mon Sep 17 00:00:00 2001
+From: SheroAbi <187966380+SheroAbi@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 07:35:58 +0000
+Subject: [PATCH 0009/0024] drivers: soc: import Exynos 9810 clock-gate, G3D, ACPM and
+ MUIC drivers
+
+Import the S9+ port's Exynos 9810 SoC helpers: manual clock-gate
+opens, the G3D power-domain/clock sequence, the ACPM mailbox used to
+set PMIC rails, and the MAX77705 Type-C MUIC path switch. Kbuild and
+Kconfig wiring is included so the driver group builds with the port
+config.
+
+Source: SheroAbi/galaxy-s9plus-mainline-linux @ bcee601
+        src/soc, src/cpufreq, scripts/build/apply_drivers.sh, patch_tree.py
+Licence: GPL-2.0-only
+---
+ drivers/soc/samsung/Kconfig             |   8 +
+ drivers/soc/samsung/Makefile            |   5 +
+ drivers/soc/samsung/s9p-acpm.c          | 417 ++++++++++++++++++
+ drivers/soc/samsung/s9p-clkgate.c       | 168 +++++++
+ drivers/soc/samsung/s9p-g3d-pd.c        | 344 +++++++++++++++
+ drivers/soc/samsung/s9p-g3d.c           | 564 ++++++++++++++++++++++++
+ drivers/soc/samsung/s9p-max77705-muic.c | 224 ++++++++++
+ include/linux/soc/samsung/s9p-acpm.h    |  42 ++
+ 8 files changed, 1772 insertions(+)
+ create mode 100644 drivers/soc/samsung/s9p-acpm.c
+ create mode 100644 drivers/soc/samsung/s9p-clkgate.c
+ create mode 100644 drivers/soc/samsung/s9p-g3d-pd.c
+ create mode 100644 drivers/soc/samsung/s9p-g3d.c
+ create mode 100644 drivers/soc/samsung/s9p-max77705-muic.c
+ create mode 100644 include/linux/soc/samsung/s9p-acpm.h
+
+diff --git a/drivers/soc/samsung/Kconfig b/drivers/soc/samsung/Kconfig
+index 1a5dfdc97..778f3f308 100644
+--- a/drivers/soc/samsung/Kconfig
++++ b/drivers/soc/samsung/Kconfig
+@@ -76,3 +76,11 @@ config EXYNOS_REGULATOR_COUPLER
+ 	bool "Exynos SoC Regulator Coupler" if COMPILE_TEST
+ 	depends on ARCH_EXYNOS || COMPILE_TEST
+ endif
++config S9P_ACPM
++	bool "ACPM MFD mailbox access (Exynos 9810 S2MPS18)"
++	depends on ARCH_EXYNOS
++	help
++	  The S2MPS18 main PMIC is behind the APM firmware; this speaks the
++	  vendor acpm_ipc/acpm_mfd protocol (channel 2) so in-kernel code can
++	  set BUCK rails. Used by s9p-cpufreq and s9p-g3d.
++
+diff --git a/drivers/soc/samsung/Makefile b/drivers/soc/samsung/Makefile
+index 636a76260..6792a4bd8 100644
+--- a/drivers/soc/samsung/Makefile
++++ b/drivers/soc/samsung/Makefile
+@@ -7,6 +7,11 @@ exynos_chipid-y			+= exynos-chipid.o exynos-asv.o
+ obj-$(CONFIG_EXYNOS_USI)	+= exynos-usi.o
+ 
+ obj-$(CONFIG_EXYNOS_PMU)	+= exynos_pmu.o
++obj-y				+= s9p-clkgate.o
++obj-y				+= s9p-g3d-pd.o
++obj-$(CONFIG_I2C)		+= s9p-max77705-muic.o
++obj-$(CONFIG_S9P_ACPM)		+= s9p-acpm.o
++obj-$(CONFIG_S9P_ACPM)		+= s9p-g3d.o
+ exynos_pmu-y			+= exynos-pmu.o gs101-pmu.o
+ 
+ obj-$(CONFIG_EXYNOS_PMU_ARM_DRIVERS)	+= exynos3250-pmu.o exynos4-pmu.o \
+diff --git a/drivers/soc/samsung/s9p-acpm.c b/drivers/soc/samsung/s9p-acpm.c
+new file mode 100644
+index 000000000..df1c39aa7
+--- /dev/null
++++ b/drivers/soc/samsung/s9p-acpm.c
+@@ -0,0 +1,417 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * ACPM (APM firmware) mailbox access for the Exynos 9810.
++ *
++ * The S2MPS18 main PMIC hangs off the APM's "speedy" bus, so the AP reaches
++ * its registers only by asking the APM firmware: a 4-word command goes into a
++ * shared-SRAM ring queue, the mailbox at 0x14100000 raises the APM's
++ * interrupt, the answer comes back in the mirror queue. This is the vendor
++ * kernel's acpm_ipc.c / acpm_mfd.c (Samsung 4.9) protocol, reduced to what
++ * this port needs: channel 2, the MFD channel, functions read/write/update
++ * on the PMIC block. The sequence numbers follow the vendor layout so the
++ * userspace s9p-acpm tool and this driver can share the channel.
++ *
++ * Users of this module: s9p-cpufreq (BUCK2/BUCK3) and s9p-g3d (BUCK6).
++ */
++#include <linux/delay.h>
++#include <linux/device.h>
++#include <linux/i2c.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/timekeeping.h>
++#include <linux/workqueue.h>
++
++#define MBOX_PHYS		0x14100000
++#define SRAM_PHYS		0x02039000
++#define SRAM_SIZE		0x30000
++/* The first three SRAM pages fault on access; everything this driver
++ * needs lies above 0x3000, so the mapping starts there. */
++#define SRAM_MAP_OFF		0x3000
++#define INITDATA		0x7f00
++
++#define INTGR0			0x08
++#define INTCR1			0x20
++#define INTSR1			0x28
++#define SEQ_SHIFT		16
++
++#define MFD_CHANNEL		2
++#define ACPM_TYPE_PMIC		1
++
++#define FUNC_READ		0
++#define FUNC_WRITE		1
++#define FUNC_UPDATE		2
++
++/* struct acpm_framework, u32 field indices */
++#define FW_IPC_CHANNELS		2	/* ipc_channels */
++#define FW_IPC_AP_MAX		6	/* ipc_ap_max */
++
++/*
++ * struct ipc_channel: id, field, owner, type, then channel_info
++ * { rx_rear, rx_front, rx_base, rx_indr_buf, rx_indr_buf_base,
++ *   rx_indr_buf_size, tx_rear, tx_front, tx_base, q_len, q_elem_size,
++ *   credit, mbox_addr }, ap_poll. Every rear/front/base word is the SRAM
++ * offset of the pointer or ring, not the pointer itself.
++ *
++ * The rx_/tx_ names are the APM's: the AP TRANSMITS into the APM's rx ring
++ * (fields 4..6, on this device the ring at 0x82f0) and RECEIVES from the
++ * APM's tx ring (fields 10..12, the ring at 0x8290). Measured: the APM
++ * consumes commands from 0x82f0 and only from there. An earlier revision
++ * had the two swapped -- its commands landed in the reply ring, the ring
++ * filled up after four of them, and the APM, spinning on its own copy of
++ * the front index, never answered anything again until the next reboot
++ * (every BUCK write timed out, so both clusters stayed at their lowest
++ * step and the touch rails were never cycled).
++ */
++#define CH_SIZE			(18 * 4)
++#define CH_ID			0
++#define CH_TX_REAR		4	/* AP -> APM ring (named rx_ on the APM) */
++#define CH_TX_FRONT		5
++#define CH_TX_BASE		6
++#define CH_RX_REAR		10	/* APM -> AP ring (named tx_ on the APM) */
++#define CH_RX_FRONT		11
++#define CH_RX_BASE		12
++#define CH_Q_LEN		13
++#define CH_Q_ELEM_SIZE		14
++
++/* the PMIC sits on a slow speedy bus behind the APM; the userspace tool
++ * waits 500 ms per attempt and has never needed more */
++#define REPLY_TIMEOUT_MS	600
++#define XFER_RETRIES		3
++
++static void __iomem *mbox;
++static void __iomem *sram;	/* SRAM_PHYS + SRAM_MAP_OFF */
++
++struct s9p_ch {
++	u32 tx_rear, tx_front, tx_base;
++	u32 rx_rear, rx_front, rx_base;
++	u32 q_len, q_elem_size;
++	u8 id;
++};
++
++static struct s9p_ch mfd_ch;
++static DEFINE_MUTEX(s9p_acpm_lock);
++static u32 seq = 1;
++static bool acpm_ready;
++
++static inline u32 sram_read(u32 off)
++{
++	return readl_relaxed(sram + (off - SRAM_MAP_OFF));
++}
++
++static inline void sram_write(u32 off, u32 v)
++{
++	writel_relaxed(v, sram + (off - SRAM_MAP_OFF));
++}
++
++static int s9p_find_channel(u8 id, struct s9p_ch *ch)
++{
++	u32 fw_ipc_channels, ap_max, table;
++	u32 i;
++
++	fw_ipc_channels = sram_read(INITDATA + FW_IPC_CHANNELS * 4);
++	ap_max = sram_read(INITDATA + FW_IPC_AP_MAX * 4);
++	table = fw_ipc_channels;
++
++	for (i = 0; i < ap_max; i++) {
++		u32 base = table + i * CH_SIZE;
++
++		if ((sram_read(base + CH_ID * 4) & 0xff) == id) {
++			ch->id = id;
++			ch->tx_rear = sram_read(base + CH_TX_REAR * 4);
++			ch->tx_front = sram_read(base + CH_TX_FRONT * 4);
++			ch->tx_base = sram_read(base + CH_TX_BASE * 4);
++			ch->rx_rear = sram_read(base + CH_RX_REAR * 4);
++			ch->rx_front = sram_read(base + CH_RX_FRONT * 4);
++			ch->rx_base = sram_read(base + CH_RX_BASE * 4);
++			ch->q_len = sram_read(base + CH_Q_LEN * 4);
++			ch->q_elem_size = sram_read(base + CH_Q_ELEM_SIZE * 4);
++			return 0;
++		}
++	}
++	return -ENODEV;
++}
++
++/*
++ * Consume every entry of the reply ring and acknowledge the mailbox.
++ * Transactions are serialised by s9p_acpm_lock, so anything in the ring
++ * that is not the reply being waited for is stale (a reply to a timed-out
++ * command, or one meant for the userspace tool). A reply ring that fills
++ * up wedges the APM for the rest of the boot (see the channel comment), so
++ * it is never left non-empty.
++ */
++static void s9p_consume_rx(u32 want_seq, u32 *out, bool *found)
++{
++	u32 front = sram_read(mfd_ch.rx_front);
++	u32 rear = sram_read(mfd_ch.rx_rear);
++	u32 i, k;
++
++	for (i = rear; i != front; i = (i + 1) % mfd_ch.q_len) {
++		u32 w0 = sram_read(mfd_ch.rx_base + mfd_ch.q_elem_size * i);
++
++		if (out && ((w0 >> SEQ_SHIFT) & 0x3f) == want_seq) {
++			for (k = 0; k < 4; k++)
++				out[k] = sram_read(mfd_ch.rx_base +
++						   mfd_ch.q_elem_size * i + 4 * k);
++			*found = true;
++		}
++	}
++	if (rear != front)
++		sram_write(mfd_ch.rx_rear, front);
++	writel_relaxed(1 << mfd_ch.id, mbox + INTCR1);
++}
++
++static int s9p_send(const u32 *cmd)
++{
++	u32 rear, front, nxt, i;
++	ktime_t t0 = ktime_get();
++
++	front = sram_read(mfd_ch.tx_front);
++	nxt = (front + 1) % mfd_ch.q_len;
++	while (nxt == (rear = sram_read(mfd_ch.tx_rear))) {
++		if (ktime_ms_delta(ktime_get(), t0) > 20)
++			return -EBUSY;	/* the APM is not draining commands */
++		usleep_range(50, 100);
++	}
++	for (i = 0; i < 4; i++)
++		sram_write(mfd_ch.tx_base + mfd_ch.q_elem_size * front + 4 * i,
++			   cmd[i]);
++	/* the ring words must be visible before the front index moves and
++	 * the APM is told about it */
++	wmb();
++	sram_write(mfd_ch.tx_front, nxt);
++	wmb();
++	writel_relaxed((1 << mfd_ch.id) << 16, mbox + INTGR0);
++	return 0;
++}
++
++static int s9p_receive(u32 want_seq, u32 *out, unsigned int timeout_ms)
++{
++	ktime_t t0 = ktime_get();
++	bool found = false;
++
++	while (ktime_ms_delta(ktime_get(), t0) < timeout_ms) {
++		bool pending = readl_relaxed(mbox + INTSR1) & (1 << mfd_ch.id);
++
++		/* a reply that landed between a previous ring read and the
++		 * interrupt acknowledge has no interrupt left: look at the
++		 * ring itself as well */
++		if (!pending &&
++		    sram_read(mfd_ch.rx_rear) == sram_read(mfd_ch.rx_front)) {
++			usleep_range(50, 100);
++			continue;
++		}
++		s9p_consume_rx(want_seq, out, &found);
++		if (found)
++			return 0;
++	}
++	return -ETIMEDOUT;
++}
++
++static int s9p_acpm_mfd_xfer(u8 func, u8 reg, u8 val, u8 mask, u8 *retval)
++{
++	u32 cmd[4], reply[4];
++	int ret = -ENODEV, retry;
++
++	if (!mbox)
++		return -ENODEV;
++
++	mutex_lock(&s9p_acpm_lock);
++	cmd[0] = ((ACPM_TYPE_PMIC & 0xf) << 8) | (reg & 0xff);
++	cmd[1] = (func & 0xff) | ((val & 0xff) << 8) | ((mask & 0xff) << 16);
++	cmd[2] = 0;
++	cmd[3] = 0;
++
++	for (retry = 0; retry < XFER_RETRIES; retry++) {
++		bool stale = false;
++
++		/* never send into a ring with stale replies queued */
++		s9p_consume_rx(0, NULL, &stale);
++
++		seq = seq % 63 + 1;
++		cmd[0] &= ~(0x3f << SEQ_SHIFT);
++		cmd[0] |= (seq & 0x3f) << SEQ_SHIFT;
++		ret = s9p_send(cmd);
++		if (ret) {
++			usleep_range(1000, 2000);
++			continue;
++		}
++		ret = s9p_receive(seq, reply, REPLY_TIMEOUT_MS);
++		if (ret == 0)
++			break;
++	}
++	mutex_unlock(&s9p_acpm_lock);
++	if (ret)
++		return ret;
++
++	acpm_ready = true;
++	if (retval && func == FUNC_READ)
++		*retval = (reply[1] >> 8) & 0xff;
++	return (reply[1] >> 24) & 0xff;	/* firmware return code, 0 = ok */
++}
++
++int s9p_acpm_pmic_write(u8 reg, u8 val)
++{
++	return s9p_acpm_mfd_xfer(FUNC_WRITE, reg, val, 0, NULL);
++}
++EXPORT_SYMBOL_GPL(s9p_acpm_pmic_write);
++
++int s9p_acpm_pmic_update(u8 reg, u8 val, u8 mask)
++{
++	return s9p_acpm_mfd_xfer(FUNC_UPDATE, reg, val, mask, NULL);
++}
++EXPORT_SYMBOL_GPL(s9p_acpm_pmic_update);
++
++int s9p_acpm_pmic_read(u8 reg, u8 *val)
++{
++	return s9p_acpm_mfd_xfer(FUNC_READ, reg, 0, 0, val);
++}
++EXPORT_SYMBOL_GPL(s9p_acpm_pmic_read);
++
++bool s9p_acpm_is_ready(void)
++{
++	return acpm_ready;
++}
++EXPORT_SYMBOL_GPL(s9p_acpm_is_ready);
++
++/*
++ * Touch LDOs (LDO35 tsp_io, LDO43 tsp_avdd) of the S2MPS18. The previous
++ * kernel power-cycles both rails at handover, and the controller stays
++ * dead until it sees a power-on reset -- so the touch controller's I2C
++ * probe would time out for ever unless the rails are cycled and the
++ * driver probed again afterwards.
++ *
++ * Sequence (the validated userspace s9p-touch-power one): rails off for
++ * two seconds, rails on, then the controller needs a few seconds before
++ * it acknowledges its address -- so the reprobe is retried every two
++ * seconds for a while, and if the controller still does not bind, the
++ * whole cycle is repeated (three times at most). A driver that is already
++ * bound is the proof the rails are fine, nothing is touched then.
++ */
++#define S2MPS18_L35CTRL		0x6c
++#define S2MPS18_L43CTRL		0x74
++#define LDO_ON_MODE		0xc0
++#define TOUCH_LDO_OFF_MS	2000
++#define TOUCH_APM_TRIES		30	/* one per second until the APM answers */
++#define TOUCH_PROBES_PER_CYCLE	12	/* every 2 s: 24 s per LDO cycle */
++#define TOUCH_MAX_CYCLES	3
++
++static void s9p_touch_work(struct work_struct *work);
++static DECLARE_DELAYED_WORK(s9p_touch_dwork, s9p_touch_work);
++
++static int s9p_touch_ldo_power_cycle(void)
++{
++	u8 v = 0;
++	int ret;
++
++	ret = s9p_acpm_pmic_update(S2MPS18_L35CTRL, 0, LDO_ON_MODE);
++	if (ret)
++		return ret;
++	ret = s9p_acpm_pmic_update(S2MPS18_L43CTRL, 0, LDO_ON_MODE);
++	if (ret)
++		return ret;
++	msleep(TOUCH_LDO_OFF_MS);
++	ret = s9p_acpm_pmic_update(S2MPS18_L35CTRL, LDO_ON_MODE, LDO_ON_MODE);
++	if (ret)
++		return ret;
++	ret = s9p_acpm_pmic_update(S2MPS18_L43CTRL, LDO_ON_MODE, LDO_ON_MODE);
++	if (ret)
++		return ret;
++	s9p_acpm_pmic_read(S2MPS18_L35CTRL, &v);
++	pr_info("s9p-acpm: touch LDOs power-cycled (L35=%02x)\n", v);
++	return 0;
++}
++
++static int s9p_touch_match(struct device *dev, const void *data)
++{
++	return dev->of_node &&
++	       of_device_is_compatible(dev->of_node, "samsung,s6sy761");
++}
++
++static void s9p_touch_work(struct work_struct *work)
++{
++	static unsigned int apm_tries, cycles, probes;
++	struct device *dev;
++	unsigned long next = 2 * HZ;
++	int ret;
++
++	dev = bus_find_device(&i2c_bus_type, NULL, NULL, s9p_touch_match);
++	if (dev && dev->driver) {
++		pr_info("s9p-acpm: touch controller alive after %u LDO cycle(s)\n",
++			cycles);
++		goto out;
++	}
++
++	if (cycles == 0 || probes >= TOUCH_PROBES_PER_CYCLE) {
++		if (cycles >= TOUCH_MAX_CYCLES) {
++			pr_err("s9p-acpm: touch controller never bound, giving up\n");
++			goto out;
++		}
++		ret = s9p_touch_ldo_power_cycle();
++		if (ret) {
++			/* the APM is not up yet, or busy: once a second */
++			if (++apm_tries >= TOUCH_APM_TRIES) {
++				pr_err("s9p-acpm: touch LDO cycle gave up (%d)\n",
++				       ret);
++				goto out;
++			}
++			next = HZ;
++			goto again;
++		}
++		cycles++;
++		probes = 0;
++		/* the controller needs a moment after power-on */
++		next = HZ;
++		goto again;
++	}
++
++	probes++;
++	if (dev) {
++		ret = device_reprobe(dev);
++		if (ret)
++			pr_info("s9p-acpm: touch reprobe %u: %d\n", probes, ret);
++	}
++
++again:
++	schedule_delayed_work(&s9p_touch_dwork, next);
++out:
++	if (dev)
++		put_device(dev);
++}
++
++static int __init s9p_acpm_init(void)
++{
++	int ret;
++
++	mbox = ioremap(MBOX_PHYS, 0x1000);
++	if (!mbox)
++		return -ENOMEM;
++	sram = ioremap(SRAM_PHYS + SRAM_MAP_OFF, SRAM_SIZE - SRAM_MAP_OFF);
++	if (!sram) {
++		iounmap(mbox);
++		mbox = NULL;
++		return -ENOMEM;
++	}
++
++	ret = s9p_find_channel(MFD_CHANNEL, &mfd_ch);
++	if (ret || mfd_ch.q_len < 2 || mfd_ch.q_elem_size < 16) {
++		pr_err("s9p-acpm: no usable MFD channel %d in APM table\n",
++		       MFD_CHANNEL);
++		iounmap(sram);
++		iounmap(mbox);
++		mbox = NULL;
++		return ret ? ret : -ENODEV;
++	}
++
++	pr_info("s9p-acpm: MFD channel %d: q_len=%u elem=%u commands@%08x replies@%08x\n",
++		MFD_CHANNEL, mfd_ch.q_len, mfd_ch.q_elem_size,
++		mfd_ch.tx_base, mfd_ch.rx_base);
++
++	schedule_delayed_work(&s9p_touch_dwork, 2 * HZ);
++	return 0;
++}
++subsys_initcall(s9p_acpm_init);
++
++MODULE_DESCRIPTION("ACPM MFD (S2MPS18) mailbox access for Exynos 9810");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/soc/samsung/s9p-clkgate.c b/drivers/soc/samsung/s9p-clkgate.c
+new file mode 100644
+index 000000000..828605c4e
+--- /dev/null
++++ b/drivers/soc/samsung/s9p-clkgate.c
+@@ -0,0 +1,168 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Clock gates the S9+ port has to open by hand.
++ *
++ * There is no clock driver for the Exynos 9810 in mainline. Most of what this
++ * kernel uses is left running by sboot and TWRP, but Samsung's I2C driver
++ * gates its clock after every transfer and TWRP shuts the peripherals down
++ * before rebooting, so the HSI2C controllers arrive without a clock and every
++ * transfer times out. The CMU gate registers are plain MMIO: bit 20 selects
++ * manual control, bit 21 is the clock value. Addresses come from the vendor
++ * kernel's cmucal-sfr tables and are listed in the device tree so nothing
++ * here is board-specific.
++ *
++ * Four lists, all optional:
++ *   s9p,gate-registers   <addr>         set MANUAL|CG_VAL
++ *   s9p,set-registers    <addr value>   written as-is
++ *   s9p,or-registers     <addr bits>    OR-ed in
++ *   s9p,clear-registers  <addr bits>    masked out
++ *   s9p,dump-registers   <addr>         read and logged, never written
++ */
++#include <linux/delay.h>
++#include <linux/init.h>
++#include <linux/io.h>
++#include <linux/of.h>
++#include <linux/of_address.h>
++
++#define CLK_GATE_MANUAL		BIT(20)
++#define CLK_GATE_CG_VAL		BIT(21)
++
++static int __init s9p_clkgate_init(void)
++{
++	struct device_node *np;
++	int i, n;
++
++	np = of_find_compatible_node(NULL, NULL, "s9p,clock-gates");
++	if (!np)
++		return 0;
++
++	/* read-only and first: the state everything below inherits from TWRP */
++	n = of_property_count_u32_elems(np, "s9p,dump-registers");
++	for (i = 0; i < n; i++) {
++		u32 addr;
++		void __iomem *reg;
++
++		if (of_property_read_u32_index(np, "s9p,dump-registers", i, &addr))
++			break;
++		reg = ioremap(addr, 4);
++		if (!reg)
++			continue;
++		pr_info("s9p-clkgate: dump %08x = %08x\n", addr, readl(reg));
++		iounmap(reg);
++	}
++	n = of_property_count_u32_elems(np, "s9p,gate-registers");
++	for (i = 0; i < n; i++) {
++		u32 addr, val;
++		void __iomem *reg;
++
++		if (of_property_read_u32_index(np, "s9p,gate-registers", i,
++					       &addr))
++			break;
++		reg = ioremap(addr, 4);
++		if (!reg)
++			continue;
++		val = readl(reg);
++		writel(val | CLK_GATE_MANUAL | CLK_GATE_CG_VAL, reg);
++		pr_info("s9p-clkgate: %08x: %08x -> %08x\n", addr, val,
++			readl(reg));
++		iounmap(reg);
++	}
++
++	/* <address value> pairs, written as-is: USI SW_CONF mode, USI_CON reset. */
++	n = of_property_count_u32_elems(np, "s9p,set-registers");
++	for (i = 0; i + 1 < n; i += 2) {
++		u32 addr, val, old;
++		void __iomem *reg;
++
++		if (of_property_read_u32_index(np, "s9p,set-registers", i, &addr) ||
++		    of_property_read_u32_index(np, "s9p,set-registers", i + 1, &val))
++			break;
++		reg = ioremap(addr, 4);
++		if (!reg)
++			continue;
++		old = readl(reg);
++		writel(val, reg);
++		udelay(1);
++		pr_info("s9p-clkgate: %08x = %08x (was %08x)\n", addr, val, old);
++		iounmap(reg);
++	}
++
++	/*
++	 * <address bits> pairs, masked out. The PMU's watchdog reset mask is
++	 * the reason this exists: with the mask bit set, an expired cluster
++	 * watchdog raises nothing at all, so a boot that wedges before the
++	 * watchdog driver probes at 1.3 s hangs for ever -- measured, that is
++	 * exactly what every second warm reboot out of Ubuntu did.
++	 */
++	n = of_property_count_u32_elems(np, "s9p,clear-registers");
++	for (i = 0; i + 1 < n; i += 2) {
++		u32 addr, bits, val;
++		void __iomem *reg;
++
++		if (of_property_read_u32_index(np, "s9p,clear-registers", i, &addr) ||
++		    of_property_read_u32_index(np, "s9p,clear-registers", i + 1, &bits))
++			break;
++		reg = ioremap(addr, 4);
++		if (!reg)
++			continue;
++		val = readl(reg);
++		writel(val & ~bits, reg);
++		pr_info("s9p-clkgate: %08x: %08x & ~%08x -> %08x\n", addr, val,
++			bits, readl(reg));
++		iounmap(reg);
++	}
++
++	/* <address bits> pairs, OR-ed in: PMU PHY controls and the like. */
++	n = of_property_count_u32_elems(np, "s9p,or-registers");
++	for (i = 0; i + 1 < n; i += 2) {
++		u32 addr, bits, val;
++		void __iomem *reg;
++
++		if (of_property_read_u32_index(np, "s9p,or-registers", i, &addr) ||
++		    of_property_read_u32_index(np, "s9p,or-registers", i + 1, &bits))
++			break;
++		reg = ioremap(addr, 4);
++		if (!reg)
++			continue;
++		val = readl(reg);
++		writel(val | bits, reg);
++		pr_info("s9p-clkgate: %08x |= %08x: %08x -> %08x\n", addr, bits,
++			val, readl(reg));
++		iounmap(reg);
++	}
++
++	/*
++	 * <address> list of PLL_CON0 registers: a PLL the previous kernel
++	 * switched off on its way out is enabled again (bit 31), waited for
++	 * (STABLE, bit 29) and its output selected (MUX_SEL, bit 4). The P/M/S
++	 * dividers are left as the bootloader programmed them.
++	 */
++	n = of_property_count_u32_elems(np, "s9p,pll-enable");
++	for (i = 0; i < n; i++) {
++		u32 addr, val, old;
++		void __iomem *reg;
++		int t;
++
++		if (of_property_read_u32_index(np, "s9p,pll-enable", i, &addr))
++			break;
++		reg = ioremap(addr, 4);
++		if (!reg)
++			continue;
++		old = val = readl(reg);
++		if (!(val & BIT(31))) {
++			writel(val | BIT(31), reg);
++			for (t = 0; t < 5000 && !(readl(reg) & BIT(29)); t++)
++				udelay(1);
++			val = readl(reg);
++		}
++		if ((val & BIT(29)) && !(val & BIT(4)))
++			writel(val | BIT(4), reg);
++		pr_info("s9p-clkgate: pll %08x: %08x -> %08x (%s)\n", addr, old,
++			readl(reg), (readl(reg) & BIT(29)) ? "locked" : "NOT LOCKED");
++		iounmap(reg);
++	}
++
++	of_node_put(np);
++	return 0;
++}
++postcore_initcall(s9p_clkgate_init);
+diff --git a/drivers/soc/samsung/s9p-g3d-pd.c b/drivers/soc/samsung/s9p-g3d-pd.c
+new file mode 100644
+index 000000000..c2625c8c9
+--- /dev/null
++++ b/drivers/soc/samsung/s9p-g3d-pd.c
+@@ -0,0 +1,344 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * G3D (Mali-G72) power domain of the Samsung Exynos 9810.
++ *
++ * Switching the domain is more than the PMU write the generic Exynos
++ * power-domain driver does. The vendor sequence (flexpmu_cal_local_exynos9810.h,
++ * embedded_g3d_on/off) also drives the always-on CMU_G3D block, and after
++ * power-up the domain's TrustZone protection controller has to be restored by
++ * the EL3 monitor (pmucal_local_enable -> exynos_pd_tz_restore, the
++ * "need_smc" property of the vendor device tree). Without that SMC the first
++ * non-secure access to the GPU registers is refused by the bus, which on this
++ * SoC is an SError, not an error return.
++ *
++ *   on:  PLL_CON2_PLL_G3D = 0x30000003
++ *        PLL_CON0_PLL_G3D |= MUX_SEL (bit 4)
++ *        PLL_CON0_MUX_CLKCMU_EMBEDDED_G3D_USER |= MUX_SEL (bit 4)
++ *        PMU EMBEDDED_G3D_CONFIGURATION = 0xf, wait STATUS == 0xf
++ *        SMC 0x82000410(1, 0x17410204, 0)
++ *   off: the reverse, PLL_CON2 = 0x10000001
++ *
++ * The vendor programs the PLL itself through its DVFS code; here the rate is
++ * fixed at PLL_G3D = 260 MHz (M=400, P=10, S=2 on a 26 MHz reference), the
++ * frequency the vendor GPU driver starts on before DVFS takes over, so it is
++ * safe at the voltage the bootloader leaves on VDD_G3D. The bus dividers get
++ * the vendor's blk_g3d values (BUSD = PLL/1, BUSP = BUSD/4).
++ */
++#include <linux/arm-smccc.h>
++#include <linux/delay.h>
++#include <linux/io.h>
++#include <linux/iopoll.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/pm_domain.h>
++#include <linux/soc/samsung/s9p-acpm.h>
++
++/* PMU, relative to EMBEDDED_G3D_CONFIGURATION (0x14064040) */
++#define G3D_CONFIGURATION	0x0
++#define G3D_STATUS		0x4
++#define G3D_LOCAL_PWR_CFG	0xf
++
++/* CMU_G3D at 0x17400000 */
++#define PLL_LOCKTIME_PLL_G3D		0x0000
++#define PLL_CON0_MUX_CLKCMU_EMBEDDED_G3D_USER 0x0100
++#define PLL_CON0_PLL_G3D		0x0140
++#define  PLL_CON0_ENABLE			BIT(31)
++#define  PLL_CON0_STABLE			BIT(29)
++#define  PLL_CON0_MDIV(m)			(((m) & 0x3ff) << 16)
++#define  PLL_CON0_PDIV(p)			(((p) & 0x3f) << 8)
++#define  PLL_CON0_SDIV(s)			((s) & 0x7)
++#define  PLL_CON0_PMS_MASK			(PLL_CON0_MDIV(0x3ff) | \
++						 PLL_CON0_PDIV(0x3f) | PLL_CON0_SDIV(7))
++#define  PLL_CON0_MUX_SEL			BIT(4)
++#define PLL_CON2_PLL_G3D		0x0148
++#define CLK_CON_MUX_MUX_CLK_G3D_BUSD	0x1000
++#define CLK_CON_DIV_DIV_CLK_G3D_BUSD	0x1800
++#define CLK_CON_DIV_DIV_CLK_G3D_BUSP	0x1804
++#define  CLK_CON_BUSY				BIT(16)
++
++#define SMC_CMD_PREPARE_PD_ONOFF	0x82000410
++#define EXYNOS_GET_IN_PD_DOWN	0
++#define EXYNOS_WAKEUP_PD_DOWN		1
++#define G3D_TZPC_RESTORE_ADDR		0x17410204
++
++/* 26 MHz * M / (P * 2^S): 400/10/4 -> 260 MHz, VCO 1040 MHz (spec 600..1200) */
++static unsigned int s9p_g3d_m = 400, s9p_g3d_p = 10, s9p_g3d_s = 2;
++module_param_named(pll_m, s9p_g3d_m, uint, 0444);
++module_param_named(pll_p, s9p_g3d_p, uint, 0444);
++module_param_named(pll_s, s9p_g3d_s, uint, 0444);
++
++static bool s9p_g3d_smc = true;
++module_param_named(smc, s9p_g3d_smc, bool, 0444);
++MODULE_PARM_DESC(smc, "restore the G3D TrustZone protection through EL3 after power-up");
++
++/*
++ * The bootloader hands the domain over switched on. Runtime PM may now cut
++ * power after the vendor LPM prerequisites and secure-save step. Keep this
++ * override for recovery; a failed power-off also enables it automatically.
++ */
++static bool s9p_g3d_always_on;
++module_param_named(always_on, s9p_g3d_always_on, bool, 0644);
++MODULE_PARM_DESC(always_on, "veto domain power-off for recovery; default permits runtime PM");
++static unsigned int s9p_g3d_power_ons, s9p_g3d_power_offs;
++module_param_named(power_ons, s9p_g3d_power_ons, uint, 0444);
++module_param_named(power_offs, s9p_g3d_power_offs, uint, 0444);
++
++struct s9p_g3d_pd {
++	struct generic_pm_domain pd;
++	struct device *dev;
++	void __iomem *pmu;
++	void __iomem *cmu;
++	void __iomem *pmu_global;
++	bool initialized;
++	bool low_power_initialized;
++};
++
++static inline void rmw(void __iomem *reg, u32 clear, u32 set)
++{
++	writel((readl(reg) & ~clear) | set, reg);
++}
++
++/* G3D entries from Samsung's pmucal_lpm_init, not the on/off table.
++ * sboot leaves 4690=1, 4680=3, 4684=fff and both SYS_PWR bit0s clear.
++ * #155 stopped at partial STATUS=002f000e without these prerequisites;
++ * #160 completed power-off/on after applying them and secure-save. */
++static void s9p_g3d_low_power_init(struct s9p_g3d_pd *g)
++{
++	if (g->low_power_initialized)
++		return;
++	rmw(g->pmu_global + 0x4690, 0x3, 0x2); /* MEMORY_EMBEDDED_G3D_OPTION */
++	rmw(g->pmu_global + 0x4680, BIT(1), 0); /* PWR_EMBEDDED_G3D_OPTION */
++	rmw(g->pmu_global + 0x4684, 0xfff, 0x363); /* PWR duration */
++	rmw(g->pmu_global + 0x15a8, 0, BIT(0)); /* SCI_CRPPORTPWRDN */
++	rmw(g->pmu_global + 0x15ac, 0, BIT(0)); /* PWR_EMBEDDED_G3D */
++	g->low_power_initialized = true;
++	dev_info(g->dev, "G3D LPM init: memory=%08x option=%08x duration=%08x sci=%08x pwr=%08x\n",
++		 readl(g->pmu_global + 0x4690), readl(g->pmu_global + 0x4680),
++		 readl(g->pmu_global + 0x4684), readl(g->pmu_global + 0x15a8),
++		 readl(g->pmu_global + 0x15ac));
++}
++
++static int s9p_g3d_pll_setup(struct s9p_g3d_pd *g)
++{
++	void __iomem *con0 = g->cmu + PLL_CON0_PLL_G3D;
++	u32 v;
++	int ret;
++
++	/* program with the PLL output deselected, as the vendor's set_pms does */
++	rmw(con0, PLL_CON0_MUX_SEL, 0);
++	writel(150 * s9p_g3d_p, g->cmu + PLL_LOCKTIME_PLL_G3D);
++	v = readl(con0) & ~PLL_CON0_PMS_MASK;
++	v |= PLL_CON0_ENABLE | PLL_CON0_MDIV(s9p_g3d_m) |
++	     PLL_CON0_PDIV(s9p_g3d_p) | PLL_CON0_SDIV(s9p_g3d_s);
++	writel(v, con0);
++	ret = readl_poll_timeout(con0, v, v & PLL_CON0_STABLE, 10, 20000);
++	dev_info(g->dev, "PLL_G3D: con0=%08x locktime=%08x -> %s (%u MHz)\n",
++		 readl(con0), readl(g->cmu + PLL_LOCKTIME_PLL_G3D),
++		 ret ? "NOT LOCKED" : "locked",
++		 26 * s9p_g3d_m / s9p_g3d_p / (1 << s9p_g3d_s));
++	return ret;
++}
++
++static int s9p_g3d_power_on(struct generic_pm_domain *pd)
++{
++	struct s9p_g3d_pd *g = container_of(pd, struct s9p_g3d_pd, pd);
++	struct arm_smccc_res res = {};
++	u32 v;
++	int ret;
++
++	s9p_g3d_domain_lock();
++
++	/* embedded_g3d_on[] */
++	writel(0x30000003, g->cmu + PLL_CON2_PLL_G3D);
++	/* CMU_G3D survives domain power-off (the vendor save list is empty).
++	 * Resetting PMS to 260 MHz on every resume would silently desynchronize
++	 * devfreq from the hardware. Bootstrap only when the domain was off at
++	 * initial probe; preserve the negotiated rate on every later resume. */
++	if (!g->initialized) {
++		ret = s9p_g3d_pll_setup(g);
++		if (ret)
++			goto fail;
++	}
++	rmw(g->cmu + PLL_CON0_PLL_G3D, 0, PLL_CON0_MUX_SEL);
++	rmw(g->cmu + PLL_CON0_MUX_CLKCMU_EMBEDDED_G3D_USER, 0, PLL_CON0_MUX_SEL);
++	writel(G3D_LOCAL_PWR_CFG, g->pmu + G3D_CONFIGURATION);
++	ret = readl_poll_timeout(g->pmu + G3D_STATUS, v,
++				 (v & G3D_LOCAL_PWR_CFG) == G3D_LOCAL_PWR_CFG,
++				 10, 10000);
++	if (ret) {
++		dev_err(g->dev, "power-up timed out, STATUS=%08x\n", v);
++		goto fail;
++	}
++
++	if (s9p_g3d_smc) {
++		arm_smccc_smc(SMC_CMD_PREPARE_PD_ONOFF, EXYNOS_WAKEUP_PD_DOWN,
++			      G3D_TZPC_RESTORE_ADDR, 0, 0, 0, 0, 0, &res);
++		if (res.a0) {
++			dev_err(g->dev, "TZPC restore failed: %ld\n", (long)res.a0);
++			ret = -EIO;
++			goto fail;
++		}
++	}
++
++	/* blk_g3d: BUSD = PLL_G3D / 1, BUSP = BUSD / 4 */
++	if (!g->initialized) {
++		writel(0, g->cmu + CLK_CON_MUX_MUX_CLK_G3D_BUSD);
++		writel(0, g->cmu + CLK_CON_DIV_DIV_CLK_G3D_BUSD);
++		writel(3, g->cmu + CLK_CON_DIV_DIV_CLK_G3D_BUSP);
++		ret = readl_poll_timeout(g->cmu + CLK_CON_DIV_DIV_CLK_G3D_BUSP,
++				v, !(v & CLK_CON_BUSY), 1, 1000);
++		if (ret)
++			goto fail;
++	}
++	g->initialized = true;
++	s9p_g3d_power_ons++;
++	s9p_g3d_domain_unlock(true);
++
++	dev_dbg(g->dev, "on: STATUS=%08x con0=%08x con2=%08x user=%08x busd=%08x/%08x busp=%08x\n",
++		 readl(g->pmu + G3D_STATUS), readl(g->cmu + PLL_CON0_PLL_G3D),
++		 readl(g->cmu + PLL_CON2_PLL_G3D),
++		 readl(g->cmu + PLL_CON0_MUX_CLKCMU_EMBEDDED_G3D_USER),
++		 readl(g->cmu + CLK_CON_MUX_MUX_CLK_G3D_BUSD),
++		 readl(g->cmu + CLK_CON_DIV_DIV_CLK_G3D_BUSD),
++		 readl(g->cmu + CLK_CON_DIV_DIV_CLK_G3D_BUSP));
++	return 0;
++fail:
++	s9p_g3d_domain_unlock(false);
++	return ret;
++}
++
++static int s9p_g3d_power_off(struct generic_pm_domain *pd)
++{
++	struct s9p_g3d_pd *g = container_of(pd, struct s9p_g3d_pd, pd);
++	struct arm_smccc_res res = {};
++	u32 v;
++	int ret, rollback;
++
++	/* A runtime recovery override can veto subsequent power-off attempts. */
++	if (READ_ONCE(s9p_g3d_always_on))
++		return -EBUSY;
++	s9p_g3d_domain_lock();
++	s9p_g3d_low_power_init(g);
++
++	/* pmucal_local_disable() saves secure protection BEFORE cutting power;
++	 * its matching restore call alone cannot reconstruct that state. */
++	if (s9p_g3d_smc) {
++		arm_smccc_smc(SMC_CMD_PREPARE_PD_ONOFF, EXYNOS_GET_IN_PD_DOWN,
++			      G3D_TZPC_RESTORE_ADDR, 0, 0, 0, 0, 0, &res);
++		if (res.a0) {
++			dev_err(g->dev, "TZPC save failed: %ld\n", (long)res.a0);
++			s9p_g3d_domain_unlock(true);
++			return -EIO;
++		}
++	}
++
++	/* embedded_g3d_off[] */
++	writel(0, g->pmu + G3D_CONFIGURATION);
++	ret = readl_poll_timeout(g->pmu + G3D_STATUS, v,
++				 !(v & G3D_LOCAL_PWR_CFG), 10, 10000);
++	if (ret) {
++		dev_err(g->dev, "power-down timed out, STATUS=%08x\n", v);
++		/* A partial power-off is NOT an accessible powered domain. Restore
++		 * all power bits and secure protection before allowing any MMIO. */
++		writel(G3D_LOCAL_PWR_CFG, g->pmu + G3D_CONFIGURATION);
++		rollback = readl_poll_timeout(g->pmu + G3D_STATUS, v,
++			(v & G3D_LOCAL_PWR_CFG) == G3D_LOCAL_PWR_CFG, 10, 10000);
++		if (!rollback && s9p_g3d_smc) {
++			arm_smccc_smc(SMC_CMD_PREPARE_PD_ONOFF, EXYNOS_WAKEUP_PD_DOWN,
++				      G3D_TZPC_RESTORE_ADDR, 0, 0, 0, 0, 0, &res);
++			if (res.a0)
++				rollback = -EIO;
++		}
++		WRITE_ONCE(s9p_g3d_always_on, true);
++		if (rollback) {
++			s9p_g3d_domain_unlock(false);
++			/* Runtime callers cannot safely resume a partially powered
++			 * GPU. Preserve a precise pstore report instead of an SError. */
++			panic("s9p-g3d: power-off rollback failed (%d), STATUS=%08x", rollback, v);
++		}
++		s9p_g3d_domain_unlock(true);
++		return ret;
++	}
++	rmw(g->cmu + PLL_CON0_MUX_CLKCMU_EMBEDDED_G3D_USER, PLL_CON0_MUX_SEL, 0);
++	rmw(g->cmu + PLL_CON0_PLL_G3D, PLL_CON0_MUX_SEL, 0);
++	writel(0x10000001, g->cmu + PLL_CON2_PLL_G3D);
++	s9p_g3d_power_offs++;
++	s9p_g3d_domain_unlock(false);
++	dev_dbg(g->dev, "off: STATUS=%08x\n", readl(g->pmu + G3D_STATUS));
++	return ret;
++}
++
++static int s9p_g3d_pd_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct s9p_g3d_pd *g;
++	bool on;
++	int ret;
++
++	g = devm_kzalloc(dev, sizeof(*g), GFP_KERNEL);
++	if (!g)
++		return -ENOMEM;
++	g->dev = dev;
++
++	/*
++	 * Plain ioremap, no region request: the PMU window belongs to the
++	 * pmu_system_controller syscon, which has already claimed it.
++	 */
++	for (ret = 0; ret < 3; ret++) {
++		struct resource *res = platform_get_resource(pdev, IORESOURCE_MEM, ret);
++		void __iomem *m;
++
++		if (!res)
++			return -EINVAL;
++		m = devm_ioremap(dev, res->start, resource_size(res));
++		if (!m)
++			return -ENOMEM;
++		if (ret == 0)
++			g->pmu = m;
++		else if (ret == 1)
++			g->cmu = m;
++		else
++			g->pmu_global = m;
++	}
++
++	g->pd.name = "G3D";
++	g->pd.power_on = s9p_g3d_power_on;
++	g->pd.power_off = s9p_g3d_power_off;
++	on = (readl(g->pmu + G3D_STATUS) & G3D_LOCAL_PWR_CFG) == G3D_LOCAL_PWR_CFG;
++	g->initialized = on;
++	dev_info(dev, "G3D domain is %s at boot (STATUS=%08x, con0=%08x user=%08x)%s\n",
++		 on ? "on" : "off", readl(g->pmu + G3D_STATUS),
++		 readl(g->cmu + PLL_CON0_PLL_G3D),
++		 readl(g->cmu + PLL_CON0_MUX_CLKCMU_EMBEDDED_G3D_USER),
++		 s9p_g3d_always_on ? ", kept always on" : "");
++	if (!on && s9p_g3d_always_on) {
++		ret = s9p_g3d_power_on(&g->pd);
++		if (ret)
++			return ret;
++		on = true;
++	}
++
++	ret = pm_genpd_init(&g->pd, NULL, !on);
++	if (ret)
++		return ret;
++	ret = of_genpd_add_provider_simple(dev->of_node, &g->pd);
++	if (ret)
++		pm_genpd_remove(&g->pd);
++	return ret;
++}
++
++static const struct of_device_id s9p_g3d_pd_of_match[] = {
++	{ .compatible = "samsung,exynos9810-g3d-pd" },
++	{ }
++};
++
++static struct platform_driver s9p_g3d_pd_driver = {
++	.probe	= s9p_g3d_pd_probe,
++	.driver	= {
++		.name			= "s9p-g3d-pd",
++		.of_match_table		= s9p_g3d_pd_of_match,
++		.suppress_bind_attrs	= true,
++	},
++};
++builtin_platform_driver(s9p_g3d_pd_driver);
+diff --git a/drivers/soc/samsung/s9p-g3d.c b/drivers/soc/samsung/s9p-g3d.c
+new file mode 100644
+index 000000000..e841798a2
+--- /dev/null
++++ b/drivers/soc/samsung/s9p-g3d.c
+@@ -0,0 +1,564 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Mali-G72 (G3D) clock for the Exynos 9810: the stock maximum by default,
++ * lower stock points for the thermal cap in s9p-cpufreq.
++ *
++ * The stock GPU DVFS tops out at 572 MHz (M=286, P=13, S=0 on the 26 MHz
++ * OSC) at 950 mV on S2MPS18 BUCK6 -- the table in the stock device tree ends
++ * there. sboot leaves the GPU at 260 MHz on 644 mV, a combination on which
++ * Panfrost throws DATA_INVALID_FAULTs every few seconds.
++ *
++ * This moves the validated s9p-cpuclk/s9p-touch-power sequence into the
++ * kernel: BUCK6 to 950 mV through the APM firmware, then the PLL_G3D relock
++ * with the vendor quirk that PLL_CON2 must hold 0x30000003 while it locks
++ * (sboot's 0x10000001 keeps the PLL from ever reaching STABLE). BUCK6 stays
++ * at 950 mV on every step: the lower steps exist to shed heat, and the
++ * voltage is the conservative baseline; faults still occur at 950 mV and
++ * must not be attributed to undervolting without an isolated comparison.
++ *
++ * The APM answers only some time after boot, so the initial step is retried
++ * from a delayed work until it goes through.
++ *
++ * The block is also a clock provider, which is what lets Panfrost run its own
++ * devfreq on the GPU: without it the DT could only describe a fixed 26 MHz
++ * clock, Panfrost found no operating points and the PLL stayed at its maximum
++ * for the whole uptime -- 572 MHz on 950 mV while the desktop is idle.
++ *
++ * Three independent numbers decide the rate, and the lowest wins:
++ *
++ *   g3d_req_khz      what the clock consumer (devfreq) asks for
++ *   g3d_thermal_khz  the cap s9p-cpufreq's TMU poll puts on
++ *   g3d_max_khz      the user's ceiling (the power-saving profiles)
++ */
++#include <linux/clk-provider.h>
++#include <linux/delay.h>
++#include <linux/io.h>
++#include <linux/iopoll.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++
++#include <linux/soc/samsung/s9p-acpm.h>
++
++/* CMU_G3D */
++#define PLL_LOCKTIME_PLL_G3D	0x17400000
++#define PLL_CON0_PLL_G3D	0x17400140
++#define PLL_CON2_PLL_G3D	0x17400148
++
++#define PLL_CON0_ENABLE		BIT(31)
++#define PLL_CON0_STABLE		BIT(29)
++#define PLL_CON0_PMS_MASK	((0x3ffu << 16) | (0x3fu << 8) | 0x7u)
++#define PLL_CON0_MUX_SEL	BIT(4)
++#define PLL_CON0_MUX_BUSY	BIT(7) /* Samsung CAL ra.h; bit 16 is MDIV[0] */
++
++/* BUCK6 (vdd_g3d): 300 mV + sel * 6.25 mV -> 0x68 = 950 mV */
++#define G3D_BUCK6_REG		0x2b
++#define G3D_VSEL_950MV		0x68
++
++struct s9p_g3d_step {
++	unsigned int khz;
++	u16 m;
++	u8 p, s;
++	u8 vsel;
++};
++
++/*
++ * Stock clock points, validated on this device by the userspace governor,
++ * each with its own rail voltage.
++ *
++ * The voltages are deliberately conservative. sboot's own combination is
++ * 260 MHz on 644 mV and Panfrost throws DATA_INVALID_FAULTs on it, which is
++ * why this driver used to hold 950 mV at every step. But holding the top
++ * voltage while the GPU sits at its lowest clock -- which is where devfreq
++ * leaves it whenever the desktop is quiet -- pays leakage for nothing, and
++ * leakage is what makes this phone warm when it is doing nothing at all.
++ *
++ * 850 mV at 260 MHz is 206 mV above the combination that faults and 100 mV
++ * below the conservative baseline. The rail is raised before the clock goes up
++ * and lowered only after it has come down, the same ordering s9p-cpufreq
++ * uses for the CPU clusters.
++ */
++static const struct s9p_g3d_step s9p_g3d_steps[] = {
++	{ 572000, 286, 13, 0, 0x68 },	/* stock maximum, 950 mV */
++	{ 455000, 455, 26, 0, 0x60 },	/*              900 mV */
++	{ 260000, 160,  4, 2, 0x58 },	/* sboot's clock, 850 mV */
++};
++
++static void __iomem *g3d_con0;
++static void __iomem *g3d_con2;
++static void __iomem *g3d_locktime;
++static DEFINE_MUTEX(g3d_lock);
++static bool g3d_rail_set;
++static bool g3d_domain_powered = true;
++static unsigned int g3d_cur_khz;
++/* the three requests; the applied rate is the lowest of them */
++static unsigned int g3d_req_khz = 572000;
++static unsigned int g3d_thermal_khz = 572000;
++static unsigned int g3d_max_khz = 572000;
++
++module_param_named(cur_khz, g3d_cur_khz, uint, 0444);
++MODULE_PARM_DESC(cur_khz, "current G3D clock (kHz), read-only");
++
++/*
++ * Per-step rail voltage, enabled after #159's OPP/PMIC readback validation.
++ *
++ * With it off the rail stays at 950 mV. With it on the table applies the
++ * voltage per step. The recovered #150 image used these step voltages;
++ * #155/#157 deliberately use constant voltage to isolate other GPU faults.
++ * Runtime changes must adjust the live rail under the clock mutex: a plain
++ * bool parameter could disable voltage scaling at 850 mV, then let a later
++ * 572 MHz transition run without raising the rail to 950 mV.
++ *
++ * Off by default since 2026-09-23, together with s9p_cpufreq.idle_floor:
++ * both lower voltages only while idle, and with both on the phone froze
++ * about once a day when left alone.
++ */
++static bool g3d_step_volt;
++
++static const struct s9p_g3d_step *s9p_g3d_find(unsigned int khz)
++{
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(s9p_g3d_steps); i++)
++		if (s9p_g3d_steps[i].khz == khz)
++			return &s9p_g3d_steps[i];
++	return NULL;
++}
++
++static int s9p_g3d_step_volt_set(const char *val, const struct kernel_param *kp)
++{
++	const struct s9p_g3d_step *st;
++	bool enable;
++	int ret;
++
++	ret = kstrtobool(val, &enable);
++	if (ret)
++		return ret;
++	mutex_lock(&g3d_lock);
++	if (enable != g3d_step_volt && g3d_rail_set) {
++		st = s9p_g3d_find(g3d_cur_khz);
++		if (!st) {
++			ret = -EIO;
++			goto out;
++		}
++		ret = s9p_acpm_pmic_write(G3D_BUCK6_REG,
++					 enable ? st->vsel : G3D_VSEL_950MV);
++		if (ret)
++			goto out;
++		udelay(200);
++	}
++	g3d_step_volt = enable;
++out:
++	mutex_unlock(&g3d_lock);
++	return ret;
++}
++
++static const struct kernel_param_ops s9p_g3d_step_volt_ops = {
++	.set = s9p_g3d_step_volt_set,
++	.get = param_get_bool,
++};
++module_param_cb(step_volt, &s9p_g3d_step_volt_ops, &g3d_step_volt, 0644);
++MODULE_PARM_DESC(step_volt, "apply the voltage of each G3D clock step; disabling restores 950 mV");
++
++/* Read the actual PMIC setting through the serialized ACPM driver. This is
++ * a programmed rail value, not a voltage measurement at the silicon. */
++static int s9p_g3d_rail_uv_get(char *buffer, const struct kernel_param *kp)
++{
++	u8 value;
++	int ret;
++
++	mutex_lock(&g3d_lock);
++	ret = s9p_acpm_pmic_read(G3D_BUCK6_REG, &value);
++	mutex_unlock(&g3d_lock);
++	if (ret)
++		return ret;
++	return scnprintf(buffer, 32, "%u\n", 300000u + value * 6250u);
++}
++
++static const struct kernel_param_ops s9p_g3d_rail_uv_ops = {
++	.get = s9p_g3d_rail_uv_get,
++};
++module_param_cb(rail_uv, &s9p_g3d_rail_uv_ops, NULL, 0444);
++MODULE_PARM_DESC(rail_uv, "BUCK6 programmed voltage in microvolts (PMIC readback)");
++
++static bool s9p_g3d_pll_is(const struct s9p_g3d_step *st)
++{
++	u32 v = readl_relaxed(g3d_con0);
++
++	return ((v >> 16) & 0x3ff) == st->m && ((v >> 8) & 0x3f) == st->p &&
++	       (v & 0x7) == st->s && (v & PLL_CON0_MUX_SEL);
++}
++
++/* caller holds g3d_lock */
++static int s9p_g3d_set_pll(const struct s9p_g3d_step *st)
++{
++	u32 v, old_con0 = readl(g3d_con0), old_locktime = readl(g3d_locktime);
++	int ret, rollback;
++	/* decided before the PLL moves: afterwards the clock already reads as
++	 * the target and a downward step would never lower the rail */
++	bool up = g3d_cur_khz < st->khz;
++
++	if (g3d_step_volt && up && g3d_rail_set) {
++		ret = s9p_acpm_pmic_write(G3D_BUCK6_REG, st->vsel);
++		if (ret) {
++			pr_err_ratelimited("s9p-g3d: BUCK6 write for %u kHz failed (%d)\n",
++					   st->khz, ret);
++			return ret;
++		}
++		udelay(200);
++	}
++
++	writel_relaxed(0x30000003, g3d_con2);
++	writel_relaxed((u32)st->p * 150, g3d_locktime);
++
++	/*
++	 * Hand the block to the oscillator BEFORE the PLL stops, as a step of
++	 * its own.
++	 *
++	 * Clearing MUX_SEL and PLL_CON0_ENABLE in one write, which is what
++	 * this did, leaves a window in which the mux has not finished moving
++	 * and the PLL is already down -- the G3D block briefly has no clock at
++	 * all. A GPU job in flight across that window comes back as
++	 * JOB_BUS_FAULT or DATA_INVALID_FAULT, and once Panfrost's devfreq
++	 * started changing the rate by itself those faults landed within
++	 * milliseconds of every single rate change (measured in dmesg: each
++	 * fault sits between two "G72 at ... MHz" lines). The cluster PLLs in
++	 * s9p-cpufreq have always done it in two steps with a busy poll; this
++	 * is the same sequence.
++	 */
++	v = readl_relaxed(g3d_con0) & ~PLL_CON0_MUX_SEL;
++	writel_relaxed(v, g3d_con0);
++	ret = readl_poll_timeout_atomic(g3d_con0, v, !(v & PLL_CON0_MUX_BUSY),
++				  1, 1000);
++	if (ret)
++		goto restore;
++
++	/* only now may the PLL go down and be reprogrammed */
++	v = readl_relaxed(g3d_con0) & ~(PLL_CON0_ENABLE | PLL_CON0_PMS_MASK);
++	writel_relaxed(v, g3d_con0);
++	writel_relaxed(v | ((u32)st->m << 16) | ((u32)st->p << 8) | st->s,
++		       g3d_con0);
++	writel_relaxed(v | PLL_CON0_ENABLE | ((u32)st->m << 16) |
++		       ((u32)st->p << 8) | st->s, g3d_con0);
++
++	ret = readl_poll_timeout(g3d_con0, v, v & PLL_CON0_STABLE, 10, 20000);
++	if (ret) {
++		pr_err("s9p-g3d: PLL_G3D did not lock for %u kHz (con0=%08x)\n",
++		       st->khz, v);
++		goto restore;
++	}
++
++	/* back onto the PLL, again waiting for the mux to settle */
++	writel_relaxed(readl_relaxed(g3d_con0) | PLL_CON0_MUX_SEL, g3d_con0);
++	ret = readl_poll_timeout_atomic(g3d_con0, v, !(v & PLL_CON0_MUX_BUSY),
++				  1, 1000);
++	if (ret || !s9p_g3d_pll_is(st)) {
++		ret = ret ?: -EIO;
++		goto restore;
++	}
++	g3d_cur_khz = st->khz;
++
++	/* down: the rail follows the clock, never leads it */
++	if (g3d_step_volt && !up && g3d_rail_set) {
++		ret = s9p_acpm_pmic_write(G3D_BUCK6_REG, st->vsel);
++		if (ret)
++			pr_err_ratelimited("s9p-g3d: BUCK6 write for %u kHz failed (%d)\n",
++					   st->khz, ret);
++	}
++	return 0;
++
++restore:
++	writel(readl(g3d_con0) & ~PLL_CON0_MUX_SEL, g3d_con0);
++	rollback = readl_poll_timeout_atomic(g3d_con0, v,
++					    !(v & PLL_CON0_MUX_BUSY), 1, 1000);
++	if (!rollback) {
++		writel(v & ~PLL_CON0_ENABLE, g3d_con0);
++		writel(old_locktime, g3d_locktime);
++		writel(old_con0 & ~PLL_CON0_MUX_SEL, g3d_con0);
++		rollback = readl_poll_timeout(g3d_con0, v,
++					    v & PLL_CON0_STABLE, 10, 20000);
++	}
++	if (!rollback) {
++		writel(old_con0, g3d_con0);
++		rollback = readl_poll_timeout_atomic(g3d_con0, v,
++					!(v & PLL_CON0_MUX_BUSY), 1, 1000);
++	}
++	if (rollback) {
++		g3d_cur_khz = 26000;
++		pr_crit("s9p-g3d: PLL rollback failed (%d), con0=%08x\n", rollback, v);
++	}
++	return ret;
++}
++
++/* highest stock step at or below khz */
++static const struct s9p_g3d_step *s9p_g3d_step_below(unsigned int khz)
++{
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(s9p_g3d_steps); i++)
++		if (s9p_g3d_steps[i].khz <= khz)
++			return &s9p_g3d_steps[i];
++	return &s9p_g3d_steps[ARRAY_SIZE(s9p_g3d_steps) - 1];
++}
++
++/* caller holds g3d_lock; applies min(thermal request, user ceiling) */
++static int s9p_g3d_apply(void)
++{
++	const struct s9p_g3d_step *st =
++		s9p_g3d_step_below(min3(g3d_req_khz, g3d_thermal_khz,
++					g3d_max_khz));
++	int ret = 0;
++
++	/* Keep requests while the consumer is suspended. The power-domain
++	 * callback applies them before Panfrost can access the GPU again. */
++	if (!g3d_domain_powered)
++		return 0;
++
++	if (s9p_g3d_pll_is(st))
++		g3d_cur_khz = st->khz;
++	else
++		ret = s9p_g3d_set_pll(st);
++	if (!ret)
++		pr_debug("s9p-g3d: G72 at %u MHz\n", st->khz / 1000);
++	return ret;
++}
++
++void s9p_g3d_domain_lock(void)
++{
++	mutex_lock(&g3d_lock);
++}
++EXPORT_SYMBOL_GPL(s9p_g3d_domain_lock);
++
++void s9p_g3d_domain_unlock(bool powered)
++{
++	int ret;
++
++	g3d_domain_powered = powered;
++	if (powered && g3d_con0 && g3d_rail_set) {
++		ret = s9p_g3d_apply();
++		if (ret)
++			pr_err_ratelimited("s9p-g3d: deferred clock request failed after power-on (%d)\n", ret);
++	}
++	mutex_unlock(&g3d_lock);
++}
++EXPORT_SYMBOL_GPL(s9p_g3d_domain_unlock);
++
++/* the thermal cap from s9p-cpufreq's TMU poll */
++int s9p_g3d_set_khz(unsigned int khz)
++{
++	int ret;
++
++	if (!s9p_g3d_find(khz))
++		return -EINVAL;
++	if (!g3d_con0 || !g3d_rail_set)
++		return -EAGAIN;
++
++	mutex_lock(&g3d_lock);
++	g3d_thermal_khz = khz;
++	ret = s9p_g3d_apply();
++	mutex_unlock(&g3d_lock);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(s9p_g3d_set_khz);
++
++/*
++ * /sys/module/s9p_g3d/parameters/max_khz: a ceiling the power-saving mode
++ * puts on top of the thermal cap. Any value is accepted and rounded down to
++ * the next stock step; the lowest step is the floor.
++ */
++static int s9p_g3d_max_set(const char *val, const struct kernel_param *kp)
++{
++	unsigned int khz;
++	int ret;
++
++	ret = kstrtouint(val, 0, &khz);
++	if (ret)
++		return ret;
++
++	mutex_lock(&g3d_lock);
++	g3d_max_khz = s9p_g3d_step_below(khz)->khz;
++	if (g3d_con0 && g3d_rail_set)
++		ret = s9p_g3d_apply();
++	mutex_unlock(&g3d_lock);
++	return ret;
++}
++
++static const struct kernel_param_ops s9p_g3d_max_ops = {
++	.set = s9p_g3d_max_set,
++	.get = param_get_uint,
++};
++module_param_cb(max_khz, &s9p_g3d_max_ops, &g3d_max_khz, 0644);
++MODULE_PARM_DESC(max_khz, "user ceiling on the G3D clock (kHz), rounded down to a stock step");
++
++unsigned int s9p_g3d_get_khz(void)
++{
++	return g3d_cur_khz;
++}
++EXPORT_SYMBOL_GPL(s9p_g3d_get_khz);
++
++/* ------------------------------------------------------- clock provider */
++
++/*
++ * Panfrost's devfreq drives the GPU through the clock framework, so the PLL
++ * is published as a clock. Only the stock steps exist; round_rate reports
++ * the one that will actually be used, so the OPP layer never believes it got
++ * a rate the hardware cannot produce.
++ *
++ * enable/disable are deliberately absent: the PLL feeds the whole G3D block
++ * and the power domain driver owns whether that block is alive at all.
++ */
++static unsigned long s9p_g3d_clk_recalc(struct clk_hw *hw, unsigned long parent)
++{
++	return (unsigned long)g3d_cur_khz * 1000;
++}
++
++static int s9p_g3d_clk_determine(struct clk_hw *hw,
++				 struct clk_rate_request *req)
++{
++	req->rate = (unsigned long)s9p_g3d_step_below(req->rate / 1000)->khz *
++		    1000;
++	return 0;
++}
++
++static int s9p_g3d_clk_set(struct clk_hw *hw, unsigned long rate,
++			   unsigned long parent)
++{
++	int ret;
++
++	/*
++	 * Until the APM has put BUCK6 on 950 mV the GPU may not leave the
++	 * clock sboot left it on. -EAGAIN makes devfreq keep the old rate
++	 * and come back, which is exactly right during the first seconds.
++	 */
++	if (!g3d_con0 || !g3d_rail_set)
++		return -EAGAIN;
++
++	mutex_lock(&g3d_lock);
++	g3d_req_khz = s9p_g3d_step_below(rate / 1000)->khz;
++	ret = s9p_g3d_apply();
++	mutex_unlock(&g3d_lock);
++	return ret;
++}
++
++static const struct clk_ops s9p_g3d_clk_ops = {
++	.recalc_rate = s9p_g3d_clk_recalc,
++	.determine_rate = s9p_g3d_clk_determine,
++	.set_rate = s9p_g3d_clk_set,
++};
++
++static struct clk_hw s9p_g3d_clk_hw = {
++	.init = &(struct clk_init_data){
++		.name = "g3d",
++		.ops = &s9p_g3d_clk_ops,
++		.num_parents = 0,
++		/*
++		 * The thermal cap and the user's ceiling move this PLL without
++		 * going through the clock framework, so a cached rate goes
++		 * stale. Without this, Panfrost read the rate once at probe
++		 * (sboot's 260 MHz), believed it for the rest of the uptime,
++		 * and devfreq never asked for the step it was already on --
++		 * the GPU stayed at 572 MHz on an idle desktop.
++		 */
++		.flags = CLK_GET_RATE_NOCACHE,
++	},
++};
++
++/*
++ * A platform driver on the clock node, not an initcall, and the order inside
++ * probe is the whole point: the rail goes to 950 mV BEFORE the clock is
++ * published.
++ *
++ * Panfrost cannot probe until this clock exists, so publishing it last is
++ * what keeps Panfrost away from a GPU that is still on sboot's 260 MHz at
++ * 644 mV. Two builds that published the clock early and raised the rail from
++ * a delayed work a second later hung the boot outright: Panfrost probed at
++ * 0.9 s, reset and read the GPU on that combination, and the SoC never came
++ * back. The same builds with a late clock booted fine.
++ *
++ * The APM mailbox is not answering yet when this first runs, hence the short
++ * in-probe retry and then -EPROBE_DEFER: the ACPM driver's own probe kicks
++ * the deferred queue and the next attempt goes through.
++ */
++#define G3D_RAIL_POLL_MS	20
++#define G3D_RAIL_POLLS		25	/* half a second inside one probe */
++#define G3D_RAIL_ATTEMPTS	40	/* then fail instead of publishing an unsafe clock */
++
++static int s9p_g3d_rail_up(struct device *dev)
++{
++	static unsigned int attempts;
++	unsigned int i;
++	int ret = -ETIMEDOUT;
++
++	for (i = 0; i < G3D_RAIL_POLLS; i++) {
++		ret = s9p_acpm_pmic_write(G3D_BUCK6_REG, G3D_VSEL_950MV);
++		if (!ret)
++			break;
++		msleep(G3D_RAIL_POLL_MS);
++	}
++	if (ret) {
++		if (++attempts < G3D_RAIL_ATTEMPTS)
++			return dev_err_probe(dev, -EPROBE_DEFER,
++					     "APM has not taken the BUCK6 write yet\n");
++		dev_err(dev, "BUCK6 write keeps failing (%d), GPU clock not published\n",
++			ret);
++		return ret;
++	}
++
++	udelay(200);
++	g3d_rail_set = true;
++
++	mutex_lock(&g3d_lock);
++	ret = s9p_g3d_apply();
++	mutex_unlock(&g3d_lock);
++	if (!ret)
++		dev_info(dev, "G72 at %u MHz on 950 mV\n", g3d_cur_khz / 1000);
++	return ret;
++}
++
++static int s9p_g3d_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	int ret;
++
++	if (!g3d_con0) {
++		g3d_con0 = devm_ioremap(dev, PLL_CON0_PLL_G3D, 0x20);
++		g3d_con2 = devm_ioremap(dev, PLL_CON2_PLL_G3D, 0x10);
++		g3d_locktime = devm_ioremap(dev, PLL_LOCKTIME_PLL_G3D, 0x10);
++		if (!g3d_con0 || !g3d_con2 || !g3d_locktime)
++			return -ENOMEM;
++		/* whatever sboot left, reported truthfully so the OPP table
++		 * has something to match against */
++		g3d_cur_khz = s9p_g3d_pll_is(&s9p_g3d_steps[0]) ?
++			      s9p_g3d_steps[0].khz : s9p_g3d_steps[2].khz;
++	}
++
++	ret = s9p_g3d_rail_up(dev);
++	if (ret)
++		return ret;
++
++	ret = devm_clk_hw_register(dev, &s9p_g3d_clk_hw);
++	if (ret)
++		return dev_err_probe(dev, ret, "clk_hw_register\n");
++
++	return devm_of_clk_add_hw_provider(dev, of_clk_hw_simple_get,
++					   &s9p_g3d_clk_hw);
++}
++
++static const struct of_device_id s9p_g3d_of_match[] = {
++	{ .compatible = "samsung,exynos9810-g3d-clock" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, s9p_g3d_of_match);
++
++static struct platform_driver s9p_g3d_driver = {
++	.driver = {
++		.name = "s9p-g3d",
++		.of_match_table = s9p_g3d_of_match,
++	},
++	.probe = s9p_g3d_probe,
++};
++module_platform_driver(s9p_g3d_driver);
++
++MODULE_DESCRIPTION("Exynos 9810 G3D stock clock steps");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/soc/samsung/s9p-max77705-muic.c b/drivers/soc/samsung/s9p-max77705-muic.c
+new file mode 100644
+index 000000000..a04e07a15
+--- /dev/null
++++ b/drivers/soc/samsung/s9p-max77705-muic.c
+@@ -0,0 +1,224 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * MAX77705 USB-C/MUIC path switch for the Galaxy S9+ (star2lte).
++ *
++ * The MAX77705 carries an embedded MCU ("USBC") that owns the Type-C CC
++ * logic, BC1.2 charger detection and the D+/D- switches between the
++ * connector and the AP. The AP talks to it over I2C at address 0x25 with an
++ * opcode protocol: the opcode and its data go into AP_DATAOUT0.. (0x21..),
++ * a write to AP_DATAOUT32 (0x41) terminates the command, the MCU answers in
++ * AP_DATAIN0.. (0x51..).
++ *
++ * The switches are not set by the MCU itself. Samsung's MUIC driver sends
++ * COMMAND_CONTROL1_WRITE (0x06) with COM_USB (D+ and D- to the AP) whenever
++ * a USB host is attached, and its shutdown path resets the MCU
++ * (max77705_reset_ic: register 0x80 = 0x0f), so a kernel entered from TWRP
++ * finds the switches in their post-reset state and the host sees nothing on
++ * D+/D- however well the SoC PHY is configured. This driver does the one
++ * thing that is needed: it routes D+/D- to the AP, and repeats that whenever
++ * VBUS reappears.
++ */
++#include <linux/delay.h>
++#include <linux/i2c.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/workqueue.h>
++
++#define REG_UIC_HW_REV		0x00
++#define REG_UIC_FW_REV		0x01
++#define REG_UIC_INT		0x02
++#define REG_CC_INT		0x03
++#define REG_PD_INT		0x04
++#define REG_VDM_INT		0x05
++#define REG_USBC_STATUS1	0x06
++#define REG_USBC_STATUS2	0x07
++#define REG_BC_STATUS		0x08
++#define  BC_STATUS_VBUSDET		BIT(7)
++#define  BC_STATUS_PRCHGTYP_MASK	(0x7 << 3)
++#define  BC_STATUS_DCDTMO		BIT(2)
++#define  BC_STATUS_CHGTYP_MASK		(0x3 << 0)
++#define REG_CC_STATUS0		0x0a
++#define REG_CC_STATUS1		0x0b
++#define REG_PD_STATUS0		0x0c
++#define REG_PD_STATUS1		0x0d
++#define REG_UIC_INT_M		0x0e
++#define REG_CC_INT_M		0x0f
++#define REG_PD_INT_M		0x10
++#define REG_VDM_INT_M		0x11
++#define REG_AP_DATAOUT0		0x21	/* OPCODE_WRITE */
++#define REG_AP_DATAOUT32	0x41	/* OPCODE_WRITE_END */
++#define REG_AP_DATAIN0		0x51	/* OPCODE_READ */
++
++#define OPCODE_BC_CTRL1_READ	0x01
++#define OPCODE_BC_CTRL1_WRITE	0x02
++#define OPCODE_CONTROL1_READ	0x05
++#define OPCODE_CONTROL1_WRITE	0x06
++
++/*
++ * CONTROL1: NoBCComp[7] RCPS[6] COMP2SW(D+)[5:3] COMN1SW(D-)[2:0]
++ * 001 = USB (AP), 011 = UART, 111 = open.
++ */
++#define COM_USB			0x09
++#define COM_OPEN		0x3f
++
++static int s9p_muic_path = COM_USB;
++module_param_named(path, s9p_muic_path, int, 0644);
++MODULE_PARM_DESC(path, "CONTROL1 switch value to apply (0x09 USB, 0x3f open, -1 none)");
++
++static int s9p_muic_poll_ms = 2000;
++module_param_named(poll_ms, s9p_muic_poll_ms, int, 0644);
++
++struct s9p_muic {
++	struct i2c_client *client;
++	struct delayed_work work;
++	u8 last_bc;
++	bool applied;
++};
++
++static int muic_read(struct s9p_muic *m, u8 reg)
++{
++	return i2c_smbus_read_byte_data(m->client, reg);
++}
++
++static void muic_log_status(struct s9p_muic *m, const char *when)
++{
++	u8 st[8];
++	int i, ret;
++
++	for (i = 0; i < ARRAY_SIZE(st); i++) {
++		ret = muic_read(m, REG_USBC_STATUS1 + i);
++		st[i] = ret < 0 ? 0xee : ret;
++	}
++	dev_info(&m->client->dev,
++		 "%s: usbc1=%02x usbc2=%02x bc=%02x(vbus=%d chgtyp=%d prchg=%d) cc0=%02x cc1=%02x pd0=%02x pd1=%02x int=%02x/%02x/%02x/%02x\n",
++		 when, st[0], st[1], st[2], !!(st[2] & BC_STATUS_VBUSDET),
++		 st[2] & BC_STATUS_CHGTYP_MASK,
++		 (st[2] & BC_STATUS_PRCHGTYP_MASK) >> 3,
++		 st[4], st[5], st[6], st[7],
++		 muic_read(m, REG_UIC_INT), muic_read(m, REG_CC_INT),
++		 muic_read(m, REG_PD_INT), muic_read(m, REG_VDM_INT));
++}
++
++/* max77705_i2c_opcode_write(): opcode + data, then the end marker */
++static int muic_opcode_write(struct s9p_muic *m, u8 opcode, const u8 *data,
++			     int len)
++{
++	u8 buf[33];
++	int ret;
++
++	if (len > 32)
++		return -EMSGSIZE;
++	buf[0] = opcode;
++	if (len)
++		memcpy(buf + 1, data, len);
++	ret = i2c_smbus_write_i2c_block_data(m->client, REG_AP_DATAOUT0,
++					     len + 1, buf);
++	if (ret < 0)
++		return ret;
++	if (len < 32)
++		ret = i2c_smbus_write_byte_data(m->client, REG_AP_DATAOUT32, 0);
++	return ret < 0 ? ret : 0;
++}
++
++static int muic_opcode_result(struct s9p_muic *m, u8 *out, int len)
++{
++	return i2c_smbus_read_i2c_block_data(m->client, REG_AP_DATAIN0, len,
++					     out);
++}
++
++static int muic_set_path(struct s9p_muic *m, u8 val)
++{
++	u8 res[4] = {};
++	int ret;
++
++	ret = muic_opcode_write(m, OPCODE_CONTROL1_WRITE, &val, 1);
++	if (ret) {
++		dev_err(&m->client->dev, "CONTROL1 write failed: %d\n", ret);
++		return ret;
++	}
++	msleep(20);
++	muic_opcode_result(m, res, sizeof(res));
++	dev_info(&m->client->dev,
++		 "CONTROL1 <= %02x, MCU answered %02x %02x %02x %02x\n",
++		 val, res[0], res[1], res[2], res[3]);
++	m->applied = true;
++	return 0;
++}
++
++static void muic_poll(struct work_struct *work)
++{
++	struct s9p_muic *m = container_of(work, struct s9p_muic, work.work);
++	int bc = muic_read(m, REG_BC_STATUS);
++
++	if (bc >= 0 && (u8)bc != m->last_bc) {
++		dev_info(&m->client->dev, "BC_STATUS %02x -> %02x\n",
++			 m->last_bc, bc);
++		/* VBUS came back: the MCU may have dropped the switch setting */
++		if ((bc & BC_STATUS_VBUSDET) && !(m->last_bc & BC_STATUS_VBUSDET)
++		    && s9p_muic_path >= 0)
++			muic_set_path(m, s9p_muic_path);
++		m->last_bc = bc;
++	}
++	if (s9p_muic_poll_ms > 0)
++		schedule_delayed_work(&m->work, msecs_to_jiffies(s9p_muic_poll_ms));
++}
++
++static int s9p_muic_probe(struct i2c_client *client)
++{
++	struct s9p_muic *m;
++	int hw, fw, bc;
++
++	m = devm_kzalloc(&client->dev, sizeof(*m), GFP_KERNEL);
++	if (!m)
++		return -ENOMEM;
++	m->client = client;
++	i2c_set_clientdata(client, m);
++
++	hw = muic_read(m, REG_UIC_HW_REV);
++	fw = muic_read(m, REG_UIC_FW_REV);
++	if (hw < 0 || fw < 0)
++		return dev_err_probe(&client->dev, hw < 0 ? hw : fw,
++				     "MAX77705 USBC does not answer\n");
++	dev_info(&client->dev, "MAX77705 USBC: HW rev %02x, FW rev %02x\n",
++		 hw, fw);
++	muic_log_status(m, "at probe");
++
++	bc = muic_read(m, REG_BC_STATUS);
++	m->last_bc = bc < 0 ? 0 : bc;
++
++	if (s9p_muic_path >= 0) {
++		muic_set_path(m, s9p_muic_path);
++		muic_log_status(m, "after switch");
++	}
++
++	INIT_DELAYED_WORK(&m->work, muic_poll);
++	if (s9p_muic_poll_ms > 0)
++		schedule_delayed_work(&m->work, msecs_to_jiffies(s9p_muic_poll_ms));
++	return 0;
++}
++
++static void s9p_muic_remove(struct i2c_client *client)
++{
++	struct s9p_muic *m = i2c_get_clientdata(client);
++
++	cancel_delayed_work_sync(&m->work);
++}
++
++static const struct of_device_id s9p_muic_of_match[] = {
++	{ .compatible = "samsung,s9p-max77705-muic" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, s9p_muic_of_match);
++
++static struct i2c_driver s9p_muic_driver = {
++	.driver = {
++		.name		= "s9p-max77705-muic",
++		.of_match_table	= s9p_muic_of_match,
++	},
++	.probe	= s9p_muic_probe,
++	.remove	= s9p_muic_remove,
++};
++module_i2c_driver(s9p_muic_driver);
++
++MODULE_DESCRIPTION("MAX77705 USB-C D+/D- path switch (Galaxy S9+)");
++MODULE_LICENSE("GPL");
+diff --git a/include/linux/soc/samsung/s9p-acpm.h b/include/linux/soc/samsung/s9p-acpm.h
+new file mode 100644
+index 000000000..779dc39f4
+--- /dev/null
++++ b/include/linux/soc/samsung/s9p-acpm.h
+@@ -0,0 +1,42 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * ACPM MFD (S2MPS18 over the APM "speedy" bus) access, Exynos 9810.
++ * Implemented in drivers/soc/samsung/s9p-acpm.c; the G3D clock steps in
++ * drivers/soc/samsung/s9p-g3d.c.
++ */
++#ifndef _S9P_ACPM_H
++#define _S9P_ACPM_H
++
++#include <linux/types.h>
++
++#ifdef CONFIG_S9P_ACPM
++
++int s9p_acpm_pmic_read(u8 reg, u8 *val);
++int s9p_acpm_pmic_write(u8 reg, u8 val);
++int s9p_acpm_pmic_update(u8 reg, u8 val, u8 mask);
++bool s9p_acpm_is_ready(void);
++
++/* Mali-G72 clock: 572000 / 455000 / 260000 kHz (stock points) */
++int s9p_g3d_set_khz(unsigned int khz);
++unsigned int s9p_g3d_get_khz(void);
++/* Serialize genpd's CMU sequence with clock/thermal transitions. */
++void s9p_g3d_domain_lock(void);
++void s9p_g3d_domain_unlock(bool powered);
++
++#else
++
++static inline int s9p_acpm_pmic_read(u8 reg, u8 *val) { return -ENODEV; }
++static inline int s9p_acpm_pmic_write(u8 reg, u8 val) { return -ENODEV; }
++static inline int s9p_acpm_pmic_update(u8 reg, u8 val, u8 mask)
++{
++	return -ENODEV;
++}
++static inline bool s9p_acpm_is_ready(void) { return false; }
++static inline int s9p_g3d_set_khz(unsigned int khz) { return -ENODEV; }
++static inline unsigned int s9p_g3d_get_khz(void) { return 0; }
++static inline void s9p_g3d_domain_lock(void) { }
++static inline void s9p_g3d_domain_unlock(bool powered) { }
++
++#endif
++
++#endif /* _S9P_ACPM_H */

@@ -50,7 +50,11 @@ class DeviceContractTests(unittest.TestCase):
         self.assertNotIn("BIGOS_FLUTTER_BUFFER_SCALE", quirks)
         self.assertEqual(quirks["BIGOS_FLUTTER_SEPARATE_UI_THREAD"], "1")
         patches = device.kernel_patch_queue(dev)
-        self.assertIn("kernel/patch-decon-flip.py", patches)
+        self.assertTrue(patches)
+        self.assertTrue(all(p.endswith(".patch") for p in patches))
+        self.assertTrue(any("0004-drm-s9p-complete-page-flips-in-one-refresh.patch" in p for p in patches))
+        self.assertEqual(dev["kernel"]["pmos_flavor"], "postmarketos-exynos9810")
+        self.assertTrue((ROOT / "devices" / dev["device"]["codename"]).is_dir())
         guards = device.load_driver_guards(dev)
         self.assertTrue(guards["policy"]["never_rmmod"])
         marks = {g["mark"] for g in guards["guards"].values()}

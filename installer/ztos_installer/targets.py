@@ -134,7 +134,7 @@ def screenshot(path: Path) -> bool:
 # --- the Galaxy S9 ---------------------------------------------------------------
 
 PHONE_GUIDE = """
-Installing ztOS on a Samsung Galaxy S9 (SM-G960N/F, "starlte")
+Installing ztOS on a Samsung Galaxy S9 (SM-G960F/N, "starlte")
 ==============================================================
 
 ztOS replaces Android on the phone's internal storage. Everything on the
@@ -203,7 +203,11 @@ def install_phone(root_image: Path, ask, profile: str = "prod") -> None:
     elif not boot.exists() or ask("Build ztOS's boot image again? (no: use the one already built)", default=False):
         say("building the boot image (kernel, drivers, start-up program)")
         boot_name = "ztos-boot-dev" if dev else "ztos-boot"
-        cmd = [str(ROOT / "scripts" / "build-boot.sh"), boot_name, "--fallback", "recovery",
+        # Shared device hook: validates packaging, applies the numbered patch
+        # queue + canonical config, builds the boot image from boot-image.json
+        # and publishes out/samsung-starlte/boot.img + manifest.json.
+        cmd = [str(ROOT / "scripts" / "build-device.sh"), "samsung-starlte", "--boot-only",
+               "--boot-name", boot_name, "--fallback", "recovery",
                "--power", "--touch", "--cpufreq", "--gpu", "--decon", "--wlan"]
         if dev:
             cmd += ["--cmdline", "bigos.profile=dev"]

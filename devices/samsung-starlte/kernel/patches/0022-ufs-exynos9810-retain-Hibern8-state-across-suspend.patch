@@ -1,0 +1,35 @@
+From eae5444730e3856a992d8bab7cb809e118fd7fc4 Mon Sep 17 00:00:00 2001
+From: Ometh Abeyrathne <ometha12@gmail.com>
+Date: Sun, 27 Dec 2026 07:36:02 +0000
+Subject: [PATCH 0022/0024] ufs: exynos9810: retain Hibern8 state across suspend
+
+Only reset the device and power down the PHY for a link-off
+transition; for Hibern8 keep the link state so ufshcd can exit through
+DME_HIBER_EXIT on resume.
+
+Source: ztOS/bigOS kernel/patch-ufs-suspend.py
+Licence: GPL-2.0-only
+---
+ drivers/ufs/host/ufs-exynos9810.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/ufs/host/ufs-exynos9810.c b/drivers/ufs/host/ufs-exynos9810.c
+index c9fe7a0c5..3bb960d05 100644
+--- a/drivers/ufs/host/ufs-exynos9810.c
++++ b/drivers/ufs/host/ufs-exynos9810.c
+@@ -1004,8 +1004,13 @@ static int exynos_ufs_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
+ 	if (status == PRE_CHANGE)
+ 		return 0;
+ 
+-	hci_writel(ufs, 0, HCI_GPIO_OUT);
+-	exynos_ufs_ctrl_phy_pwr(ufs, false);
++	/* zboot: retain Hibern8 link. Reset would destroy the state that
++	 * ufshcd expects to leave through DME_HIBER_EXIT on resume. A
++	 * link-off transition instead has a full host/device reset path. */
++	if (ufshcd_is_link_off(hba)) {
++		hci_writel(ufs, 0, HCI_GPIO_OUT);
++		exynos_ufs_ctrl_phy_pwr(ufs, false);
++	}
+ 
+ 	return 0;
+ }

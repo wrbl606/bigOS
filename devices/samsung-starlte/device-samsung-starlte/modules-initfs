@@ -1,0 +1,4 @@
+# Modules to include in the initramfs for Samsung Galaxy S9 (starlte).
+# The UFS host (ufs-exynos9810), USB gadget and display stack are built in
+# (=y) by the canonical kernel config; list any optional module here if the
+# config is changed to =m.

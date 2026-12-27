@@ -225,4 +225,6 @@ with `ZTOS_DEVICE=<path>`.
    and writes:
    - for the emulator, a GPT disk with systemd-boot and the generic kernel
    - for the phone, the system image for USERDATA (the boot image comes from
-     `scripts/build-boot.sh`)
+     the shared device hook `scripts/build-device.sh samsung-starlte
+     --boot-only`, which uses `devices/samsung-starlte/{kernel,boot}/` and
+     `boot-image.json`)

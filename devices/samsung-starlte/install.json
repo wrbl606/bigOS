@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "codename": "samsung-starlte",
+  "name": "Samsung Galaxy S9",
+  "flash_method": "twrp",
+  "notes": "bigOS installer remains the primary scripted flow; these steps are reusable Cheip/Nura manual metadata.",
+  "partitions": {
+    "boot": "BOOT",
+    "rootfs": "USERDATA",
+    "fallback": "RECOVERY",
+    "readonly": ["SYSTEM", "VENDOR", "EFS"]
+  },
+  "steps": [
+    {"action": "backup", "partitions": ["BOOT", "RECOVERY", "EFS"]},
+    {"action": "flash", "partition": "USERDATA", "image": "samsung-starlte.img"},
+    {"action": "flash", "partition": "BOOT", "image": "boot.img"},
+    {"action": "reboot"}
+  ]
+}

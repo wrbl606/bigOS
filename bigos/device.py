@@ -36,6 +36,10 @@ def load_device(path_or_codename: str | Path, repo_root: str | Path | None = Non
     validate_device(data)
     data["_path"] = str(path)
     data["_dir"] = str(path.parent)
+    # devices/<codename>/device.toml -> repository root (three levels up).
+    resolved = path.resolve()
+    root = repo_root if repo_root else (resolved.parents[2] if len(resolved.parents) >= 3 else resolved.parent)
+    data["_root"] = str(root)
     return data
 
 
@@ -100,17 +104,51 @@ def graphics_quirks(device: dict[str, Any]) -> dict[str, str]:
     return load_quirks_env(path)
 
 
+def device_ref_path(device: dict[str, Any], rel: str) -> Path:
+    """Resolve a path from device.toml relative to the device directory."""
+    path = Path(rel)
+    if path.is_absolute():
+        return path
+    return Path(device.get("_dir", ".")) / path
+
+
 def kernel_patch_queue(device: dict[str, Any]) -> list[str]:
-    rel = device.get("kernel", {}).get("patches_queue")
-    if not rel:
-        return list(device.get("kernel", {}).get("patches", {}).get("queue", []))
-    path = Path(device.get("_dir", "")) / rel
-    out = []
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            out.append(line)
-    return out
+    """Return the active kernel patch queue in application order.
+
+    New layout: [kernel].patches points at a directory of ordered
+    NNNN-name.patch files. Legacy layout: [kernel].patches_queue names a
+    text file, or [kernel.patches].queue lists entries directly. The returned
+    entries are repository-relative when possible so callers can open them
+    from the checkout root.
+    """
+    kernel = device.get("kernel", {})
+    root = Path(device.get("_root", "."))
+    rel = kernel.get("patches")
+    if rel:
+        path = device_ref_path(device, rel)
+        if path.is_dir():
+            files = sorted(p for p in path.iterdir() if p.is_file() and p.suffix == ".patch")
+            result = []
+            for p in files:
+                try:
+                    result.append(str(p.resolve().relative_to(root.resolve())))
+                except ValueError:
+                    result.append(str(p))
+            return result
+        if path.is_file():
+            lines = [line.strip() for line in path.read_text().splitlines()
+                     if line.strip() and not line.lstrip().startswith("#")]
+            return lines
+    legacy = kernel.get("patches_queue")
+    if legacy:
+        path = device_ref_path(device, legacy)
+        out = []
+        for line in path.read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                out.append(line)
+        return out
+    return list(kernel.get("patches", {}).get("queue", []))
 
 
 def load_driver_guards(device: dict[str, Any], repo_root: str | Path | None = None) -> dict[str, Any] | None:

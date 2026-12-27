@@ -1,0 +1,99 @@
+From 12e6ab3a20e3a762bb42f44b0690e895acef7c31 Mon Sep 17 00:00:00 2001
+From: SheroAbi <187966380+SheroAbi@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 07:35:59 +0000
+Subject: [PATCH 0012/0024] power: supply: max77705: add charge_behaviour support
+
+Expose POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR (auto and inhibit-charge)
+wired to the charger CHG_EN field, so userspace can implement a
+charge limiter in hardware. Replaces the pinned upstream v7.1 driver
+with the port's copy.
+
+Source: SheroAbi/galaxy-s9plus-mainline-linux @ bcee601
+        src/soc/max77705_charger.c (based on upstream max77705_charger.c)
+Licence: GPL-2.0-only
+---
+ drivers/power/supply/max77705_charger.c | 29 +++++++++++++++++++++++++
+ 1 file changed, 29 insertions(+)
+
+diff --git a/drivers/power/supply/max77705_charger.c b/drivers/power/supply/max77705_charger.c
+index 63b0b4f0c..32528a855 100644
+--- a/drivers/power/supply/max77705_charger.c
++++ b/drivers/power/supply/max77705_charger.c
+@@ -5,6 +5,12 @@
+  * Copyright (C) 2025 Dzmitry Sankouski <dsankouski@gmail.org>
+  *
+  * Battery charger driver for MAXIM 77705 charger/power-supply.
++ *
++ * star2lte port: exposes POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR
++ * (auto | inhibit-charge) wired to the charger's CHG_EN field, so userspace
++ * (for example a charge limiter) can stop and resume charging in hardware. This file
++ * replaces the pristine upstream driver in apply_drivers.sh — re-check it
++ * after rebasing onto a newer mainline tree.
+  */
+ 
+ #include <linux/devm-helpers.h>
+@@ -33,6 +39,7 @@ static enum power_supply_property max77705_charger_props[] = {
+ 	POWER_SUPPLY_PROP_PRESENT,
+ 	POWER_SUPPLY_PROP_STATUS,
+ 	POWER_SUPPLY_PROP_CHARGE_TYPE,
++	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
+ 	POWER_SUPPLY_PROP_HEALTH,
+ 	POWER_SUPPLY_PROP_VOLTAGE_MAX_DESIGN,
+ 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE,
+@@ -394,6 +401,7 @@ static int max77705_chg_get_property(struct power_supply *psy,
+ {
+ 	struct max77705_charger_data *chg = power_supply_get_drvdata(psy);
+ 	struct regmap *regmap = chg->regmap;
++	unsigned int chg_en;
+ 
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_ONLINE:
+@@ -404,6 +412,11 @@ static int max77705_chg_get_property(struct power_supply *psy,
+ 		return max77705_get_status(chg, &val->intval);
+ 	case POWER_SUPPLY_PROP_CHARGE_TYPE:
+ 		return max77705_get_charge_type(chg, &val->intval);
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		regmap_field_read(chg->rfield[MAX77705_CHG_EN], &chg_en);
++		val->intval = chg_en ? POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO :
++				       POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE;
++		return 0;
+ 	case POWER_SUPPLY_PROP_HEALTH:
+ 		return max77705_get_health(chg, &val->intval);
+ 	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
+@@ -449,6 +462,19 @@ static int max77705_set_property(struct power_supply *psy,
+ 					   MAX77705_CURRENT_CHGIN_STEP,
+ 					   val->intval);
+ 		break;
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		switch (val->intval) {
++		case POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO:
++			err = max77705_charger_enable(chg);
++			break;
++		case POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE:
++			err = regmap_field_write(chg->rfield[MAX77705_CHG_EN],
++						 MAX77705_CHG_DISABLE);
++			break;
++		default:
++			err = -EINVAL;
++		}
++		break;
+ 	default:
+ 		err = -EINVAL;
+ 	}
+@@ -462,6 +488,7 @@ static int max77705_property_is_writeable(struct power_supply *psy,
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
+ 	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
+ 		return true;
+ 	default:
+ 		return false;
+@@ -472,6 +499,8 @@ static const struct power_supply_desc max77705_charger_psy_desc = {
+ 	.name = "max77705-charger",
+ 	.type = POWER_SUPPLY_TYPE_USB,
+ 	.properties = max77705_charger_props,
++	.charge_behaviours = BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO) |
++			     BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE),
+ 	.property_is_writeable = max77705_property_is_writeable,
+ 	.num_properties = ARRAY_SIZE(max77705_charger_props),
+ 	.get_property = max77705_chg_get_property,

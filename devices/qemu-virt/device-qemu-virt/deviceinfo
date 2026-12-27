@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+deviceinfo_format_version="0"
+deviceinfo_name="QEMU virtual phone"
+deviceinfo_manufacturer="QEMU"
+deviceinfo_codename="qemu-virt"
+deviceinfo_year="2026"
+deviceinfo_arch="aarch64"
+deviceinfo_chassis="vm"
+deviceinfo_screen_width="540"
+deviceinfo_screen_height="1110"
+deviceinfo_drm="true"
+deviceinfo_flash_method="none"
+deviceinfo_generate_bootimg="false"

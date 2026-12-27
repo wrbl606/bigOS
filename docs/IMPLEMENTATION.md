@@ -94,15 +94,31 @@
 - `devices/samsung-starlte/device.toml` encodes display modes
   (`compositor-quad`/`shader`), graphics env (`PAN_MAX_AFBC_PACKING_RATIO=0`),
   Flutter render scale and separate UI-thread settings in `graphics-quirks.env`,
-  kernel patch queue (`patch-decon-flip.py` etc.), `suspend_mode=c2-idle`,
-  `hotplug_requires_helper=true`, `has_persistent_rtc=false`, vendor daemons
-  (`cbd`, `lhd` via `bigos-vendor-daemon@.service`), `driver-guards.toml`
-  for crash-loop marks + no-rmmod, `max_safe_gain_db`, `CS47L93`/`HPOUT` and
-  Madera HPDET metadata, and storage/fscrypt/physical-access threat metadata.
+  references to the new pmOS/Nura-style kernel config/patches/boot manifest,
+  `suspend_mode=c2-idle`, `hotplug_requires_helper=true`,
+  `has_persistent_rtc=false`, vendor daemons (`cbd`, `lhd` via
+  `bigos-vendor-daemon@.service`), `driver-guards.toml` for crash-loop marks
+  + no-rmmod, `max_safe_gain_db`, `CS47L93`/`HPOUT` and Madera HPDET metadata,
+  and storage/fscrypt/physical-access threat metadata.
+- Hardware packaging follows postmarketOS/Nura conventions:
+  `devices/samsung-starlte/kernel/` has `APKBUILD`, canonical
+  `config-postmarketos-exynos9810.aarch64`, `config-additions`, ordered plain
+  `patches/0001..0024-*.patch`, `dts/` derivation and `modules.toml`;
+  `device-samsung-starlte/` carries `APKBUILD`, `deviceinfo`, `modules-initfs`
+  and `kernel-cmdline.conf`; `boot/boot-image.json` + `boot/uniloader/` cover
+  the uniLoader/S-Boot chain. `scripts/build-device.sh` is the shared entry
+  point and `scripts/validate-device.sh` / `bigos/tools/device_packaging.py`
+  validate metadata, patch headers/application, config symbols, boot manifest
+  and licence rules in CI (`bigos/tools/gates.py device`).
 - `bigos-hwguard` consumes `driver-guards.toml` generically; no S9 paths in
   core.
 - `bigos-storage` pre-aligns per-app state for fscrypt and produces fscrypt
   plans from device storage policy.
+- Phase 4 pmOS/Nura interoperability experiment:
+  [`docs/PHASE4-EXPERIMENT.md`](PHASE4-EXPERIMENT.md) and
+  `devices/samsung-starlte/build/phase4-pmbootstrap.sh` reuse the same
+  starlte device/kernel packages with pmbootstrap to build a plain
+  console image and record what a musl/OpenRC rootfs migration would need.
 
 ## Verification
 Run in a code-on-incus container:
@@ -113,6 +129,8 @@ python3 bigos/tools/verify_floors.py
 python3 bigos/tools/audit_credentials.py
 python3 bigos/tools/gates.py device
 python3 bigos/tools/gates.py profile --profile prod
+scripts/validate-device.sh samsung-starlte
+scripts/validate-device.sh qemu-virt
 ```
 
 

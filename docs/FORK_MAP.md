@@ -34,10 +34,13 @@ preserved: `LICENSE` (GPL-3.0) for core/build, `ial/LICENSE`
 - `initramfs/init` — USB NCM/ACM and unauthenticated telnet on
   `172.16.42.1:23` are strictly dev-profile only (`bigos.profile=dev`);
   production defaults to no rescue network/telnet.
-- `devices/*/device.toml` + `driver-guards.toml`, `graphics-quirks.env`,
-  `kernel-patches.txt` — every S9 quirk is declarative and consumed by generic
-  components (`bigos-hwguard`, `bigos-vendor-daemon@.service`,
-  `bigos-storage`, `bigos/device.py`).
+- `devices/*/device.toml` + `driver-guards.toml`, `graphics-quirks.env` —
+  every S9 quirk is declarative and consumed by generic components
+  (`bigos-hwguard`, `bigos-vendor-daemon@.service`, `bigos-storage`,
+  `bigos/device.py`). Device kernel packaging now follows postmarketOS/Nura
+  conventions under `devices/samsung-starlte/{kernel,device-samsung-starlte,boot}/`
+  with numbered plain patches, canonical config and `boot-image.json`; see
+  `docs/NURA-PACKAGING-PLAN.md`.
 - New `bigos/` security spine:
   - `manifest.py`, `launcher.py`, `sandbox.py`, `seccomp.py`, `appctl.py` —
     signed `manifest.json` + `.minisig` default-deny launcher with bwrap,

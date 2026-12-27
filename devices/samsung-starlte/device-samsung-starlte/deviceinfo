@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# postmarketOS/Nura-compatible metadata for Samsung Galaxy S9 (starlte).
+# bigOS-only boot quirks live in device.toml and boot/boot-image.json.
+deviceinfo_format_version="0"
+deviceinfo_name="Samsung Galaxy S9"
+deviceinfo_manufacturer="Samsung"
+deviceinfo_codename="samsung-starlte"
+deviceinfo_year="2018"
+deviceinfo_arch="aarch64"
+
+# Device
+deviceinfo_chassis="handset"
+deviceinfo_external_storage="true"
+deviceinfo_screen_width="1440"
+deviceinfo_screen_height="2960"
+deviceinfo_drm="true"
+
+# Bootloader (Samsung S-Boot / heimdall-bootimg family)
+deviceinfo_flash_method="heimdall-bootimg"
+deviceinfo_generate_bootimg="true"
+# Mainline DTBs do not carry Samsung's downstream model_info properties, so
+# dtbTool-exynos cannot build a QCDT dt.img from them; use the mainline
+# append-DTB style used by other mainline Samsung ports instead.
+deviceinfo_bootimg_qcdt="false"
+deviceinfo_append_dtb="true"
+deviceinfo_bootimg_append_seandroidenforce="true"
+deviceinfo_flash_pagesize="2048"
+deviceinfo_flash_offset_base="0x10000000"
+deviceinfo_flash_offset_kernel="0x00008000"
+deviceinfo_flash_offset_ramdisk="0x01000000"
+deviceinfo_flash_offset_tags="0x00000100"
+deviceinfo_flash_heimdall_partition_kernel="BOOT"
+deviceinfo_flash_sparse="true"
+
+# Kernel
+deviceinfo_dtb="exynos/exynos9810-starlte"

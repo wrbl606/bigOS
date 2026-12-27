@@ -439,9 +439,15 @@ if [ "$TARGET" != gsi ]; then
 	if [ -f "$DEVSRC/device.toml" ]; then
 		install -Dm644 "$DEVSRC/device.toml" "$R/vendor/ztos/device.toml"
 	fi
-	for f in graphics-quirks.env driver-guards.toml kernel-patches.txt; do
+	for f in graphics-quirks.env driver-guards.toml; do
 		[ -f "$DEVSRC/$f" ] && install -Dm644 "$DEVSRC/$f" "$R/vendor/ztos/$f"
 	done
+	# Device kernel packaging metadata (patch queue/config/boot manifest) is
+	# kept under the device tree; copy it for in-image inspection only.
+	if [ -d "$DEVSRC/kernel/patches" ]; then
+		install -d "$R/vendor/ztos/kernel"
+		cp -a "$DEVSRC/kernel/." "$R/vendor/ztos/kernel/"
+	fi
 fi
 install -d "$R/usr/local/share/fonts/selawik"
 install -m644 "$SRC"/os/fonts/selawik/*.ttf "$R/usr/local/share/fonts/selawik/"

@@ -6,7 +6,7 @@
  * Designed in the authentic Windows Phone 8.1 Metro aesthetic.
  * All settings pages feature 60 FPS turnstile/slide page transitions,
  * animated toggle switches, interactive sliders, and live hardware telemetry
- * for the Samsung Galaxy S9 (SM-G960N starlte, Exynos 9810, Mali-G72).
+ * for the Samsung Galaxy S9 (SM-G960F starlte, Exynos 9810, Mali-G72).
  */
 #define _GNU_SOURCE
 #include <errno.h>

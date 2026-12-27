@@ -139,7 +139,7 @@ if [ -n "$UNILOADER" ]; then
 	board=$(find "$tmp" -path '*board/samsung/board-starlte.c' | head -n 1)
 	[ -n "$board" ] || { echo "no board/samsung/board-starlte.c in loader-source.tar.gz" >&2; restore; exit 1; }
 	grep -q 'zboot failsafe' "$board" ||
-		echo "note: this uniLoader has no zboot failsafe block (kernel/uniloader-failsafe.py)"
+		echo "note: this uniLoader has no zboot failsafe block (devices/samsung-starlte/boot/uniloader/0001-arm64-samsung-starlte-arm-watchdog-failsafe.patch)"
 	python3 -I "$HERE/uniloader-splash.py" "$board" "$WORK/zboot_logo.h"
 	(cd "$tmp" && tar -czf "$TREE/loader-source.tar.gz" $(ls -A))
 fi

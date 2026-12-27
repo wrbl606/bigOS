@@ -203,7 +203,7 @@ with a stack-protector failure. The watchdog returned to TWRP; its pstore
 log was saved on the phone under
 `/var/lib/ztos-power-test/20261015/cpu4-pstore.txt`.
 
-[patch-suspend-mpidr.py](../kernel/patch-suspend-mpidr.py) normalizes only
+[0021-arm64-suspend-normalize-Exynos-9810-A55-MPIDRs.patch](../devices/samsung-starlte/kernel/patches/0021-arm64-suspend-normalize-Exynos-9810-A55-MPIDRs.patch) normalizes only
 Exynos9810 MT core IDs before hashing, in both the save and resume assembly.
 The ordinary behavior is preserved on other machines. The build script
 applies this patch automatically. A wider module CPU mask is rejected by

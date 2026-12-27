@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Firmware package for Samsung Galaxy S9 (starlte): BCM4361 Wi-Fi/Bluetooth
+# and the wireless regulatory database. Blobs stay in the bigOS top-level
+# firmware/ and third_party/s9plus/firmware/ trees; prepare-aports.sh copies
+# them here (renamed for brcmfmac) when creating a pmaports checkout.
+maintainer="Ometh Abeyrathne <ometha12@gmail.com>"
+pkgname=firmware-samsung-starlte
+pkgver=1
+pkgrel=0
+pkgdesc="Samsung Galaxy S9 (starlte) BCM4361 Wi-Fi/Bluetooth firmware"
+url="https://github.com/Zerone-Laboratories"
+arch="aarch64"
+license="proprietary"
+options="!check !strip !archcheck !spdx !tracedeps pmb:cross-native"
+source="
+	brcmfmac4361-pcie.bin
+	brcmfmac4361-pcie.txt
+	brcmfmac4361-pcie.clm_blob
+	BCM.samsung,starlte.hcd
+	regulatory.db
+	regulatory.db.p7s
+"
+builddir="$srcdir"
+
+package() {
+	install -Dm644 "$srcdir/brcmfmac4361-pcie.bin" \
+		"$pkgdir/usr/lib/firmware/brcm/brcmfmac4361-pcie.bin"
+	sed 's/\r$//' "$srcdir/brcmfmac4361-pcie.txt" > \
+		"$pkgdir/usr/lib/firmware/brcm/brcmfmac4361-pcie.txt" 2>/dev/null || {
+		mkdir -p "$pkgdir/usr/lib/firmware/brcm"
+		sed 's/\r$//' "$srcdir/brcmfmac4361-pcie.txt" > "$pkgdir/usr/lib/firmware/brcm/brcmfmac4361-pcie.txt"
+	}
+	chmod 644 "$pkgdir/usr/lib/firmware/brcm/brcmfmac4361-pcie.txt"
+	install -Dm644 "$srcdir/brcmfmac4361-pcie.clm_blob" \
+		"$pkgdir/usr/lib/firmware/brcm/brcmfmac4361-pcie.clm_blob"
+	install -Dm644 "$srcdir/BCM.samsung,starlte.hcd" \
+		"$pkgdir/usr/lib/firmware/brcm/BCM.samsung,starlte.hcd"
+	install -Dm644 "$srcdir/regulatory.db" "$pkgdir/usr/lib/firmware/regulatory.db"
+	install -Dm644 "$srcdir/regulatory.db.p7s" "$pkgdir/usr/lib/firmware/regulatory.db.p7s"
+}
+
+sha512sums="
+5359416625d5a3e4ae9d7f2af544e6167944550169654fa6f73ffc3e2587f9f76e2ea53efc59aa6afc1ad39bb15c3ba6c654714e27f20c6b5ce5b69045073da3  brcmfmac4361-pcie.bin
+a302a14086ab94414eaac433d37497a4ae9dfd482cd6bd381fd80d08c36ac7377d3f4eebd5c518bb281907acb42e8bb84c970469b9b7dfe7a6158a887a0c0e33  brcmfmac4361-pcie.txt
+15647eb158603dfee3d14420703e0f05c89fa91a9aaf35b9ea92197f1c75b1aaa1046d18ef539c5d600542ce87ab6b7a776b4616896be3aae192361019996051  brcmfmac4361-pcie.clm_blob
+6928f40a4ac0db839b9654e1f3f74d0444cbca219d998c84fabe9f8dc432002d3b5b20135f2b489ff45ee2509184a88f37c3a695b46fd3b58b1e987a103ff37c  BCM.samsung,starlte.hcd
+91e8e5403c43a709ec761048e4d013e16270a136765cb961d3500840809f11c039c4dc11e5481e0eac596d541cc9c1de2049365ebee0f5b19ced819a8b065401  regulatory.db
+c99ef65a6a60fde41b7225dd6011983006bbed3e8a6013553496c0757f6ee6db93bd917f6d6f128e6753af8186a6202cae99cd87cb32eca02144c7a99f59161c  regulatory.db.p7s
+"

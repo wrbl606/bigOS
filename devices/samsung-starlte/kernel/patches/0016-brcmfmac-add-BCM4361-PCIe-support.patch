@@ -1,0 +1,177 @@
+From ea6b0e5f9602cfb1d78f3c64013d085f8d0a3e6f Mon Sep 17 00:00:00 2001
+From: SheroAbi <187966380+SheroAbi@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 07:36:00 +0000
+Subject: [PATCH 0016/0024] net: wireless: brcmfmac: add BCM4361 PCIe support
+
+Add the BCM4361 chip ID/SROM rambase (0x170000), firmware names, PCIe
+device IDs and host-to-dongle ring item stamping required by the
+BCM4361 B2 firmware, plus probe deferral for the first BAR read.
+
+Source: SheroAbi/galaxy-s9plus-mainline-linux @ bcee601
+        scripts/build/patch_tree.py; Markuss Broks wireless-next v3 patch
+Licence: GPL-2.0-only
+---
+ .../broadcom/brcm80211/brcmfmac/chip.c        |  2 ++
+ .../broadcom/brcm80211/brcmfmac/commonring.c  | 35 +++++++++++++++++++
+ .../broadcom/brcm80211/brcmfmac/commonring.h  |  5 +++
+ .../broadcom/brcm80211/brcmfmac/pcie.c        |  7 ++++
+ .../broadcom/brcm80211/include/brcm_hw_ids.h  |  4 +++
+ 5 files changed, 53 insertions(+)
+
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
+index 4adc0d0e4..340a1cd9e 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
+@@ -738,6 +738,7 @@ static u32 brcmf_chip_tcm_rambase(struct brcmf_chip_priv *ci)
+ 	case BRCM_CC_4364_CHIP_ID:
+ 	case CY_CC_4373_CHIP_ID:
+ 		return 0x160000;
++	case BRCM_CC_4361_CHIP_ID:	/* 4347 class: CR4_4347_RAM_BASE */
+ 	case BRCM_CC_43751_CHIP_ID:
+ 	case BRCM_CC_43752_CHIP_ID:
+ 	case BRCM_CC_4377_CHIP_ID:
+@@ -1465,6 +1466,7 @@ bool brcmf_chip_sr_capable(struct brcmf_chip *pub)
+ 		addr = CORE_CC_REG(base, sr_control0);
+ 		reg = chip->ops->read32(chip->ctx, addr);
+ 		return (reg & CC_SR_CTL0_ENABLE_MASK) != 0;
++	case BRCM_CC_4361_CHIP_ID:
+ 	case BRCM_CC_4359_CHIP_ID:
+ 	case BRCM_CC_43751_CHIP_ID:
+ 	case BRCM_CC_43752_CHIP_ID:
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/commonring.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/commonring.c
+index e44236cb2..8f8f71860 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/commonring.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/commonring.c
+@@ -28,6 +28,36 @@ void brcmf_commonring_register_cb(struct brcmf_commonring *commonring,
+ }
+ 
+ 
++/*
++ * Every host-to-dongle work item carries a per-ring sequence number in
++ * the common header's 4th byte ("epoch") and a phase bit in the flags
++ * byte, the way Broadcom's DHD stamps them: epoch = seqnum % 253 with
++ * seqnum starting at 254, phase (bit 7) flipped whenever an allocation
++ * lands on the ring base. Firmware that verifies them (BCM4361 B2)
++ * rejects unstamped items with ring status BADOPTION.
++ */
++#define BRCMF_H2D_EPOCH_MODULO	253
++#define BRCMF_H2D_EPOCH_INIT	(BRCMF_H2D_EPOCH_MODULO + 1)
++#define BRCMF_H2D_PHASE_BIT	0x80
++
++static void brcmf_commonring_stamp(struct brcmf_commonring *commonring)
++{
++	u8 *item;
++
++	while (commonring->stamp_ptr != commonring->w_ptr) {
++		if (commonring->stamp_ptr == 0)
++			commonring->phase ^= BRCMF_H2D_PHASE_BIT;
++		item = commonring->buf_addr +
++		       commonring->stamp_ptr * commonring->item_len;
++		item[2] = (item[2] & ~BRCMF_H2D_PHASE_BIT) | commonring->phase;
++		item[3] = commonring->seqnum % BRCMF_H2D_EPOCH_MODULO;
++		commonring->seqnum++;
++		commonring->stamp_ptr++;
++		if (commonring->stamp_ptr == commonring->depth)
++			commonring->stamp_ptr = 0;
++	}
++}
++
+ void brcmf_commonring_config(struct brcmf_commonring *commonring, u16 depth,
+ 			     u16 item_len, void *buf_addr)
+ {
+@@ -45,6 +75,9 @@ void brcmf_commonring_config(struct brcmf_commonring *commonring, u16 depth,
+ 	if (commonring->cr_write_wptr)
+ 		commonring->cr_write_wptr(commonring->cr_ctx);
+ 	commonring->f_ptr = 0;
++	commonring->stamp_ptr = 0;
++	commonring->phase = 0;
++	commonring->seqnum = BRCMF_H2D_EPOCH_INIT;
+ }
+ 
+ 
+@@ -180,6 +213,8 @@ brcmf_commonring_reserve_for_write_multiple(struct brcmf_commonring *commonring,
+ 
+ int brcmf_commonring_write_complete(struct brcmf_commonring *commonring)
+ {
++	brcmf_commonring_stamp(commonring);
++
+ 	if (commonring->f_ptr > commonring->w_ptr)
+ 		commonring->f_ptr = 0;
+ 
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/commonring.h b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/commonring.h
+index 7fb11f482..f64b677d2 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/commonring.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/commonring.h
+@@ -28,6 +28,11 @@ struct brcmf_commonring {
+ 	bool inited;
+ 	bool was_full;
+ 
++	/* H2D item stamping: next unstamped item, phase bit, sequence */
++	u16 stamp_ptr;
++	u8 phase;
++	u32 seqnum;
++
+ 	atomic_t outstanding_tx;
+ };
+ 
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+index 45b342ea0..f88c3ad43 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -58,6 +58,7 @@ BRCMF_FW_CLM_DEF(4356, "brcmfmac4356-pcie");
+ BRCMF_FW_CLM_DEF(43570, "brcmfmac43570-pcie");
+ BRCMF_FW_DEF(4358, "brcmfmac4358-pcie");
+ BRCMF_FW_DEF(4359, "brcmfmac4359-pcie");
++BRCMF_FW_CLM_DEF(4361, "brcmfmac4361-pcie");
+ BRCMF_FW_DEF(4359C, "brcmfmac4359c-pcie");
+ BRCMF_FW_CLM_DEF(4364B2, "brcmfmac4364b2-pcie");
+ BRCMF_FW_CLM_DEF(4364B3, "brcmfmac4364b3-pcie");
+@@ -97,6 +98,7 @@ static const struct brcmf_firmware_mapping brcmf_pcie_fwnames[] = {
+ 	BRCMF_FW_ENTRY(BRCM_CC_43570_CHIP_ID, 0xFFFFFFFF, 43570),
+ 	BRCMF_FW_ENTRY(BRCM_CC_4358_CHIP_ID, 0xFFFFFFFF, 4358),
+ 	BRCMF_FW_ENTRY(BRCM_CC_4359_CHIP_ID, 0x000001FF, 4359),
++	BRCMF_FW_ENTRY(BRCM_CC_4361_CHIP_ID, 0xFFFFFFFF, 4361),
+ 	BRCMF_FW_ENTRY(BRCM_CC_4359_CHIP_ID, 0xFFFFFE00, 4359C),
+ 	BRCMF_FW_ENTRY(BRCM_CC_4364_CHIP_ID, 0x0000000F, 4364B2), /* 3 */
+ 	BRCMF_FW_ENTRY(BRCM_CC_4364_CHIP_ID, 0xFFFFFFF0, 4364B3), /* 4 */
+@@ -2466,6 +2468,8 @@ brcmf_pcie_probe(struct pci_dev *pdev, const struct pci_device_id *id)
+ 					&brcmf_pcie_buscore_ops);
+ 	if (IS_ERR(devinfo->ci)) {
+ 		ret = PTR_ERR(devinfo->ci);
++		if (ret == -ENODEV)	/* brcmf_pcie_probe: defer, chip not ready yet */
++			ret = -EPROBE_DEFER;
+ 		devinfo->ci = NULL;
+ 		goto fail;
+ 	}
+@@ -2732,6 +2736,9 @@ static const struct pci_device_id brcmf_pcie_devid_table[] = {
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_43570_RAW_DEVICE_ID, WCC),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_4358_DEVICE_ID, WCC),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_4359_DEVICE_ID, WCC),
++	BRCMF_PCIE_DEVICE(BRCM_PCIE_4361_DEVICE_ID, WCC),
++	BRCMF_PCIE_DEVICE(BRCM_PCIE_4361_2G_DEVICE_ID, WCC),
++	BRCMF_PCIE_DEVICE(BRCM_PCIE_4361_5G_DEVICE_ID, WCC),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_43602_DEVICE_ID, WCC),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_43602_2G_DEVICE_ID, WCC),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_43602_5G_DEVICE_ID, WCC),
+diff --git a/drivers/net/wireless/broadcom/brcm80211/include/brcm_hw_ids.h b/drivers/net/wireless/broadcom/brcm80211/include/brcm_hw_ids.h
+index df3b67ba4..76bf9f35f 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/include/brcm_hw_ids.h
++++ b/drivers/net/wireless/broadcom/brcm80211/include/brcm_hw_ids.h
+@@ -45,6 +45,7 @@
+ #define BRCM_CC_43570_CHIP_ID		43570
+ #define BRCM_CC_4358_CHIP_ID		0x4358
+ #define BRCM_CC_4359_CHIP_ID		0x4359
++#define BRCM_CC_4361_CHIP_ID		0x4361
+ #define BRCM_CC_43602_CHIP_ID		43602
+ #define BRCM_CC_4364_CHIP_ID		0x4364
+ #define BRCM_CC_4365_CHIP_ID		0x4365
+@@ -82,6 +83,9 @@
+ #define BRCM_PCIE_43570_RAW_DEVICE_ID	0xaa31
+ #define BRCM_PCIE_4358_DEVICE_ID	0x43e9
+ #define BRCM_PCIE_4359_DEVICE_ID	0x43ef
++#define BRCM_PCIE_4361_DEVICE_ID		0x441f
++#define BRCM_PCIE_4361_2G_DEVICE_ID	0x4420
++#define BRCM_PCIE_4361_5G_DEVICE_ID	0x4421
+ #define BRCM_PCIE_43602_DEVICE_ID	0x43ba
+ #define BRCM_PCIE_43602_2G_DEVICE_ID	0x43bb
+ #define BRCM_PCIE_43602_5G_DEVICE_ID	0x43bc

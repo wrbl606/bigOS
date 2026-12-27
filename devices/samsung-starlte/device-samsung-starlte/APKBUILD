@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Reference: <https://nura.eco/devicepkg>
+maintainer="Ometh Abeyrathne <ometha12@gmail.com>"
+# postmarketOS/Nura-style device package for Samsung Galaxy S9 (starlte).
+# Reusable by bigOS, postmarketOS/Nura and Cheip; bigOS runtime overlay/vendor
+# files are intentionally NOT part of this package.
+pkgname=device-samsung-starlte
+pkgver=0.1
+pkgrel=0
+pkgdesc="Samsung Galaxy S9 (starlte) device package (Exynos 9810)"
+url="https://github.com/Zerone-Laboratories"
+arch="aarch64"
+license="GPL-2.0-only"
+depends="linux-postmarketos-exynos9810 firmware-samsung-starlte mkbootimg postmarketos-base"
+makedepends="devicepkg-dev"
+subpackages=""
+source="deviceinfo
+	kernel-cmdline.conf
+	modules-initfs"
+builddir="$srcdir"
+options="!check !archcheck"
+
+build() {
+	devicepkg_build "$startdir" "$pkgname"
+}
+
+package() {
+	devicepkg_package "$startdir" "$pkgname"
+}
+
+sha512sums="
+2ff3c248b6723ba9a8195a8b9c0eb8ff4affa111ca8b8e38a8366b076a75b1b14bb4fd3162e85f4a49e6b2a3af96241c29c4f76df229461f689b4df259bcf017  deviceinfo
+4cff2aecef80fa78faa37d75e723fa920d0ee0c6b9d4f82a1b1a990a7b203b78d4230b5f4e650937a0b1927449a46d8af2c4a8e39d5a6f3eb18289baa27d1104  kernel-cmdline.conf
+7c13c31798821edcc3324137575d3f0e82930e1c05f72e03ddc86150257a528f82693402168233759bcd8ec47c6012b174ebe588e4b4d788b8f175ebcb8488d3  modules-initfs
+"

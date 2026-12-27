@@ -1,0 +1,69 @@
+From d58012d9f3b283cb7658a54ef9086ca057f2a773 Mon Sep 17 00:00:00 2001
+From: Ometh Abeyrathne <ometha12@gmail.com>
+Date: Sun, 27 Dec 2026 07:36:01 +0000
+Subject: [PATCH 0021/0024] arm64: suspend: normalize Exynos 9810 A55 MPIDRs
+
+The A55 hardware reports MT=1 and Aff1=core while DT/PSCI use Aff0,
+so the raw MPIDR hashes alias CPU contexts. Normalize only on
+Exynos 9810, in both save and resume paths.
+
+Source: ztOS/bigOS kernel/patch-suspend-mpidr.py
+Licence: GPL-2.0-only
+---
+ arch/arm64/kernel/sleep.S   | 9 +++++++++
+ arch/arm64/kernel/suspend.c | 8 ++++++++
+ 2 files changed, 17 insertions(+)
+
+diff --git a/arch/arm64/kernel/sleep.S b/arch/arm64/kernel/sleep.S
+index f093cdf71..e57b08a4e 100644
+--- a/arch/arm64/kernel/sleep.S
++++ b/arch/arm64/kernel/sleep.S
+@@ -37,6 +37,15 @@
+          (eg: a macro instance with mpidr = x1 and dst = x1 is invalid)
+  */
+ 	.macro compute_mpidr_hash dst, rs0, rs1, rs2, rs3, mpidr, mask
++	/* DT/PSCI uses Aff0=core; the 9810 A55 reports Aff1=core, MT=1.
++	 * Keep Aff3 and the non-affinity bits, replacing only Aff[2:0].
++	 * This macro is shared by __cpu_suspend_enter and _cpu_resume. */
++	ldr_l	\dst, exynos9810_suspend_mpidr_normalize
++	cbz	\dst, 991f
++	tbz	\mpidr, #24, 991f
++	ubfx	\dst, \mpidr, #8, #16
++	bfi	\mpidr, \dst, #0, #24
++991:
+ 	and	\mpidr, \mpidr, \mask		// mask out MPIDR bits
+ 	and	\dst, \mpidr, #0xff		// mask=aff0
+ 	lsr	\dst ,\dst, \rs0		// dst=aff0>>rs0
+diff --git a/arch/arm64/kernel/suspend.c b/arch/arm64/kernel/suspend.c
+index eaaff9432..f8ca53c62 100644
+--- a/arch/arm64/kernel/suspend.c
++++ b/arch/arm64/kernel/suspend.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0
+ #include <linux/ftrace.h>
+ #include <linux/percpu.h>
++#include <linux/of.h>
+ #include <linux/slab.h>
+ #include <linux/uaccess.h>
+ #include <linux/pgtable.h>
+@@ -25,6 +26,9 @@
+  */
+ unsigned long *sleep_save_stash;
+ 
++/* Read after the MMU is enabled in both suspend and resume assembly. */
++unsigned long exynos9810_suspend_mpidr_normalize __ro_after_init;
++
+ /*
+  * This hook is provided so that cpu_suspend code can restore HW
+  * breakpoints as early as possible in the resume path, before reenabling
+@@ -175,6 +179,10 @@ int cpu_suspend(unsigned long arg, int (*fn)(unsigned long))
+ 
+ static int __init cpu_suspend_init(void)
+ {
++	exynos9810_suspend_mpidr_normalize =
++		of_machine_is_compatible("samsung,exynos9810");
++	if (exynos9810_suspend_mpidr_normalize)
++		pr_info("Exynos9810: normalize MT CPU IDs for suspend context hash\n");
+ 	/* ctx_ptr is an array of physical addresses */
+ 	sleep_save_stash = kcalloc(mpidr_hash_size(), sizeof(*sleep_save_stash),
+ 				   GFP_KERNEL);

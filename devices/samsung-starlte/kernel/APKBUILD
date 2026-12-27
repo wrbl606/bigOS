@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: GPL-2.0-only
+maintainer="Ometh Abeyrathne <ometha12@gmail.com>"
+# postmarketOS/Nura-compatible kernel package for Exynos 9810 (Galaxy S9/S9+).
+# The bigOS unprivileged builder uses the same config + numbered patch queue
+# (scripts/build-boot.sh), so both paths build the same kernel revision.
+pkgname=linux-postmarketos-exynos9810
+pkgver=7.1.0
+pkgrel=0
+_flavor=postmarketos-exynos9810
+_arch=aarch64
+_kernel_series=7.1
+pkgdesc="Mainline Linux 7.1 kernel for Exynos 9810 (Samsung Galaxy S9/S9+)"
+url="https://cdn.kernel.org/pub/linux/kernel/v7.x/"
+arch="aarch64"
+license="GPL-2.0-only"
+options="!check !strip !tracedeps pmb:cross-native pmb:spdx"
+makedepends="bash bc bison findutils flex kmod linux-headers openssl-dev perl python3"
+depends="postmarketos-base"
+subpackages=""
+source="https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.1.tar.xz
+	config-postmarketos-exynos9810.aarch64
+	config-additions
+	modules.toml
+	patches/0001-drm-s9p-add-DECON-scanout-takeover-driver-for-Exynos.patch
+	patches/0002-drm-s9p-add-panel-backlight-device-to-s9p-decon.patch
+	patches/0003-drm-s9p-wake-panel-without-static.patch
+	patches/0004-drm-s9p-complete-page-flips-in-one-refresh.patch
+	patches/0005-drm-s9p-serialize-flips-and-panel-commands.patch
+	patches/0006-drm-s9p-add-panel-reads-raw-panel-commands-and-bl_ta.patch
+	patches/0007-arm64-dts-exynos-enable-DECON-scanout-on-starlte.patch
+	patches/0008-arm64-kernel-apply-Exynos-9810-vendor-PMU-defaults.patch
+	patches/0009-drivers-soc-import-Exynos-9810-clock-gate-G3D-ACPM-MUIC.patch
+	patches/0010-drivers-ufs-import-Exynos-9810-UFS-host-controller.patch
+	patches/0011-drivers-phy-import-Exynos-9810-USB-2.0-PHY.patch
+	patches/0012-power-supply-max77705-add-charge_behaviour-support.patch
+	patches/0013-drm-sysfb-add-Exynos-bootloader-framebuffer-and-cache-sync.patch
+	patches/0014-drm-panfrost-DMA32-scanout-buffers-and-diagnostics.patch
+	patches/0015-i2c-exynos5-add-9810-timing-and-timeout-diagnostics.patch
+	patches/0016-brcmfmac-add-BCM4361-PCIe-support.patch
+	patches/0017-cpufreq-add-Exynos-9810-cpufreq-driver.patch
+	patches/0018-pci-dwc-import-Exynos-9810-PCIe-host-controller.patch
+	patches/0019-pci-exynos9810-add-system-sleep-PM-ops.patch
+	patches/0020-pci-exynos9810-retry-link-and-guard-config-access.patch
+	patches/0021-arm64-suspend-normalize-Exynos-9810-A55-MPIDRs.patch
+	patches/0022-ufs-exynos9810-retain-Hibern8-state-across-suspend.patch
+	patches/0023-input-s6sy761-use-application-sleep-on-fixed-supplies.patch
+	patches/0024-pinctrl-samsung-restore-Exynos-9810-GPIOs-in-noirq.patch
+	patches/0025-arm64-dts-exynos-use-full-starlte-device-tree.patch"
+builddir="$srcdir/linux-7.1"
+_patches="0001-drm-s9p-add-DECON-scanout-takeover-driver-for-Exynos.patch 0002-drm-s9p-add-panel-backlight-device-to-s9p-decon.patch 0003-drm-s9p-wake-panel-without-static.patch 0004-drm-s9p-complete-page-flips-in-one-refresh.patch 0005-drm-s9p-serialize-flips-and-panel-commands.patch 0006-drm-s9p-add-panel-reads-raw-panel-commands-and-bl_ta.patch 0007-arm64-dts-exynos-enable-DECON-scanout-on-starlte.patch 0008-arm64-kernel-apply-Exynos-9810-vendor-PMU-defaults.patch 0009-drivers-soc-import-Exynos-9810-clock-gate-G3D-ACPM-MUIC.patch 0010-drivers-ufs-import-Exynos-9810-UFS-host-controller.patch 0011-drivers-phy-import-Exynos-9810-USB-2.0-PHY.patch 0012-power-supply-max77705-add-charge_behaviour-support.patch 0013-drm-sysfb-add-Exynos-bootloader-framebuffer-and-cache-sync.patch 0014-drm-panfrost-DMA32-scanout-buffers-and-diagnostics.patch 0015-i2c-exynos5-add-9810-timing-and-timeout-diagnostics.patch 0016-brcmfmac-add-BCM4361-PCIe-support.patch 0017-cpufreq-add-Exynos-9810-cpufreq-driver.patch 0018-pci-dwc-import-Exynos-9810-PCIe-host-controller.patch 0019-pci-exynos9810-add-system-sleep-PM-ops.patch 0020-pci-exynos9810-retry-link-and-guard-config-access.patch 0021-arm64-suspend-normalize-Exynos-9810-A55-MPIDRs.patch 0022-ufs-exynos9810-retain-Hibern8-state-across-suspend.patch 0023-input-s6sy761-use-application-sleep-on-fixed-supplies.patch 0024-pinctrl-samsung-restore-Exynos-9810-GPIOs-in-noirq.patch 0025-arm64-dts-exynos-use-full-starlte-device-tree.patch"
+
+prepare() {
+	# Apply the numbered plain patch series in lexical/listed order.
+	for p in $_patches; do
+		pf="$srcdir/patches/$p"
+		[ -f "$pf" ] || pf="$srcdir/$p"
+		[ -f "$pf" ] || pf="$srcdir/${p##*/}"
+		patch -p1 --forward --no-backup-if-mismatch < "$pf"
+	done
+	cp "$srcdir/config-postmarketos-exynos9810.aarch64" "$builddir/.config"
+	# Apply the small local delta file last (same rule as
+	# scripts/export-kernel-config.sh), then resolve with olddefconfig.
+	while IFS= read -r line; do
+		case "$line" in
+		CONFIG_*=*)
+			sym=${line%%=*}
+			if grep -q "^$sym=" "$builddir/.config"; then
+				sed -i "s|^$sym=.*|$line|" "$builddir/.config"
+			else
+				printf '%s\n' "$line" >> "$builddir/.config"
+			fi
+			;;
+		"# CONFIG_"*" is not set")
+			sym=${line#\# }
+			sym=${sym%% *}
+			sed -i "/^$sym=/d;/^# $sym is not set/d" "$builddir/.config"
+			printf '%s\n' "$line" >> "$builddir/.config"
+			;;
+		esac
+	done < "$srcdir/config-additions"
+	make ARCH=arm64 olddefconfig
+}
+
+build() {
+	unset LDFLAGS
+	make ARCH=arm64 -j${JOBS:-$(nproc)} \
+		KBUILD_BUILD_VERSION="$((pkgrel + 1))-postmarketOS" \
+		Image dtbs modules
+}
+
+package() {
+	local release
+	release=$(make ARCH=arm64 -s kernelrelease)
+	install -Dm644 "$builddir/arch/arm64/boot/Image" "$pkgdir/boot/vmlinuz"
+	install -Dm644 "$builddir/include/config/kernel.release" \
+		"$pkgdir/usr/share/kernel/$_flavor/kernel.release"
+	install -Dm644 "$builddir/.config" \
+		"$pkgdir/usr/lib/modules/$release/config"
+	install -Dm644 "$srcdir/modules.toml" \
+		"$pkgdir/usr/share/deviceinfo/$pkgname/modules.toml"
+	cd "$builddir"
+	make ARCH=arm64 INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_STRIP=1 \
+		modules_install
+	# dtbs_install writes exynos/exynos9810-starlte.dtb under /boot/dtbs.
+	make ARCH=arm64 INSTALL_DTBS_PATH="$pkgdir/boot/dtbs" dtbs_install
+}
+
+sha512sums="
+d4d9c45261813559341c67ea53d4a47f5a04d1ad15e3c2b8222a09b5483380d2bfd31b8c675e144db2eb91f560d6cb28f66187a5ea4f24f6dfb82a4ad48064cc  linux-7.1.tar.xz
+3d9d75ea48cbbc2082f5f348e58767517e7f99bb87824f6ab3a97b5d9c32d1a7b53dbe0ea9eff7bcc20321c92a6480f6eab7184208c3b75d0dba8d401476a8fd  config-postmarketos-exynos9810.aarch64
+d9a5354c43e78eeb6d7d5d38d9c6b6c8753c5e74197de3f4133ab4aa924b0f7e51ff1ba9f85487eecf73b3ee00e3bd60d2ba2d499bafd4655d9c85f608f12c88  config-additions
+033204fd313820759a4c9ebf6f63b60abd330c97e30b3095750467740478842435ff45288d128916ece67b2a4c9add0eeaa448a8951da974a77c3e6a87f37260  modules.toml
+4cb6fcaacad7fbcc5d1f7c775051ab880c4db79d466753269c2fe6e9feb09d5ff7fae17f87b4553127085830124cc00c2e8fa2d5a3e58d146e5244e0c4ad4430  0001-drm-s9p-add-DECON-scanout-takeover-driver-for-Exynos.patch
+a572aabf1c7ac4fe64f0eebd1a836006036dece1fe21fb59357dff65593c84bd3dd5892bbf7c19e814f4f934dea6c44caf2fda1f144239b853a9ede2a24fc0fa  0002-drm-s9p-add-panel-backlight-device-to-s9p-decon.patch
+f2d47c52740c2936e93a0a417caff21fb1acbd43a54fb26826f88464ef18126a3ec1f3caa8402c3ccf0f9a4b8ccde952be0e1137ed4c5c2d2fbdc672fd729fe4  0003-drm-s9p-wake-panel-without-static.patch
+a90f67aac3c8acbbb781a8b7a7d3f12a84a119055c39a4771492075b6c8efd627e584127ad3c50886100e1189848ec015c2d3a3b5fe840f6603b1e42e654acc7  0004-drm-s9p-complete-page-flips-in-one-refresh.patch
+c8a2f18f355fa211fba0a0ac9a688bd92531265795b09026ce10a83a1d9e736c6eec559a4248d06a2dc881792d8bc8ccf912563a6b49936ed22971902ac5309e  0005-drm-s9p-serialize-flips-and-panel-commands.patch
+78b85910000a9fda8a254bfc0c2d53f0ac9b03516ca2e5791e549be1f80f6f247ba63501f4fe417910ee514f30ff1364f65bf90237df472b7d4394fd86fcb8df  0006-drm-s9p-add-panel-reads-raw-panel-commands-and-bl_ta.patch
+d7a5fd8d04835fe77090ed60340eaa0e1fb10d484cf5c15c988db7fd16b515f6557eee0979698ea5b3d80047ac66d87b56715cf8780de8d8d4b570353bb9c585  0007-arm64-dts-exynos-enable-DECON-scanout-on-starlte.patch
+51c6e206e40d1af181a74f096cd5d88d2a3091dc40211e3cb7b61b9602aba74e0a6559eaade8def44f4c9ec6870afafba9e0c9dbd6c6d4f75473d6850a616d88  0008-arm64-kernel-apply-Exynos-9810-vendor-PMU-defaults.patch
+bc954921bb79339e43f3b6341f1a61226d2d66fa9afcba962a00504be3fb785c76d36b65cf02149ef5938c5b196aca27c0cdf9aaa97b42018a8b25a213bef8ee  0009-drivers-soc-import-Exynos-9810-clock-gate-G3D-ACPM-MUIC.patch
+5e26f932c8f35f7e432b50a2146c490cd8738ad9f4ebe5c3f2f7eb06fec679ede3717c56aa8cf114d94b4faa313d435b7afe1fb4673d8281e1587b8ac834b171  0010-drivers-ufs-import-Exynos-9810-UFS-host-controller.patch
+6d3e40125b05ccb0d0e28d4966811d0660a5073a85fc4449754b7d9d4fc3bb004b7467fcc5afa260f79f3fdebeb035e721d7a4a23fb1ce7b13431472b8a176e4  0011-drivers-phy-import-Exynos-9810-USB-2.0-PHY.patch
+751a0e142e4c2afb95ada3ed63e0a9cad8ee42d3736d978d2895abbe604974358d5ba43b8433a8b104b56977dc4334c88593065e079451d89deff69b94f93d6c  0012-power-supply-max77705-add-charge_behaviour-support.patch
+0141a98f7348903660d441fa20eef3422da04866b981d635ad95cf9464e6cd80cfe78e36ab228cfc3bcb4f2a14aa138a24b9b778c9b28959e5b8ffcf34ac292a  0013-drm-sysfb-add-Exynos-bootloader-framebuffer-and-cache-sync.patch
+a7d1c78ad710d981f38b455920987298c85deac7e17bab7aa58b5b62555108d058bcf5431cfba5c6b0953843220d77273a350c3f8101fa3ef8018818efc6226b  0014-drm-panfrost-DMA32-scanout-buffers-and-diagnostics.patch
+0c4feb463099f5c85e6f17e598e630efb74c8626289b30542e360caf40e11d62a496ddb890c951b8b9979a1720456cf0acd56eb2e0e6597a8d3a5e07f52b1ca7  0015-i2c-exynos5-add-9810-timing-and-timeout-diagnostics.patch
+24e11dd15800c4061c088012228cef0825ca3eed1ca1fb96da825dbb2b054637d8ec870bddd4020510a706304eb91c4ba5be59826e3575d83721cb3348f30845  0016-brcmfmac-add-BCM4361-PCIe-support.patch
+0815cfe11fd080cbe47c0388d0a7a529f4acd8ed2ac531baf4db29d4cd16047e744df7df7193e1d403142c91b9502e76fcf46eb5a9fa12513ac4c1b72b1063c4  0017-cpufreq-add-Exynos-9810-cpufreq-driver.patch
+29659b88ee41a2be6a178725d72daf951fe520f9b9df565c10920ab4965c1bf0a29842e6bb3e80aee369712509bb4cc67669d5819742c6ce3a5570b29b643ba5  0018-pci-dwc-import-Exynos-9810-PCIe-host-controller.patch
+d0c1520c2b5e5c2e90f53a09c6d40c5d9c4ca1b8928cb7c4feddc22838e1620752857b3623d008c15ce7f2812be224446ea1b95eef93a1d16dfa156be758e3e0  0019-pci-exynos9810-add-system-sleep-PM-ops.patch
+66bb285437b8a2ebc323eb363a550ab6829d99674b592aed6fbc9c4e86c09e64dd6f0e86062737173605e0bdcffd9825771c7d4c7cb32d05d5cdd0199b33ee13  0020-pci-exynos9810-retry-link-and-guard-config-access.patch
+5773cac624bb5e7580dce5ce867d5c6f97f13833148cf2a618c24a2f0d2691d21484429d37bfbcc12633bad1961f548d90ef061c60c975abbe57c185658ee36b  0021-arm64-suspend-normalize-Exynos-9810-A55-MPIDRs.patch
+be7c09d3fb61af05b012e369bbb425824fe6bb1cb0f590e666c25f527a2e1f7625240e7acea4939dd7c5d4e691ca17ba48062b1d14e868e824c933eded39d99f  0022-ufs-exynos9810-retain-Hibern8-state-across-suspend.patch
+301d9ac0f0e1b5871db2a86a552d6d569eff614bbdf521420115a297c53ecc286daa1e02fed37369b7999794723776a985346e3115b32b82df1deef0cfe6a465  0023-input-s6sy761-use-application-sleep-on-fixed-supplies.patch
+a5f4939b0ef967518e512ca43da67b2f715ffeaef9521b841d0e30dab96752fec94121272a03f84263a3de811499bf2869bf86af32de02b425b327b2150e8d52  0024-pinctrl-samsung-restore-Exynos-9810-GPIOs-in-noirq.patch
+ff9d6bd753a66d380fb267e5ab4e267527dd9cd81b72aec098731eb1d88159dca8a6d61da881e5f33788a4701fc03a688498abc76927e6452db2393708427b90  0025-arm64-dts-exynos-use-full-starlte-device-tree.patch
+"

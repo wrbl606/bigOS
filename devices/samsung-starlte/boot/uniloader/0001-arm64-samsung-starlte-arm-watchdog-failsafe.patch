@@ -1,0 +1,32 @@
+From: Ometh Abeyrathne <ometha12@gmail.com>
+Date: Sun, 27 Dec 2026 22:00:00 +0000
+Subject: [PATCH] arm64: samsung: starlte: arm watchdog failsafe before kernel copy
+
+Arm the PMU reset magic and the cluster-1 watchdog in uniLoader's first
+board hook, before the kernel copy and early page tables. A hang in that
+window then resets into the fallback target instead of leaving the phone
+on the logo. STARLTE_FALLBACK_INFORM3 is set by the device build from
+boot-image.json (0x12345670 boot, 0x12345674 recovery).
+
+Source: ztOS/bigOS kernel/uniloader-failsafe.py
+Licence: GPL-2.0-only
+---
+--- a/board/samsung/board-starlte.c
++++ b/board/samsung/board-starlte.c
+@@ -14,6 +14,16 @@
+ // Early initialization
+ int starlte_init(void)
+ {
++	/* zboot failsafe: fallback boot target, then the watchdog */
++	*(volatile unsigned int *)0x14060808 = 0x12345678;
++	*(volatile unsigned int *)0x1406080c = 0x12345674;
++	*(volatile unsigned int *)0x14060408 &= ~(1u << 23);
++	*(volatile unsigned int *)0x1406040c &= ~(1u << 23);
++	*(volatile unsigned int *)0x10060000 = 0;
++	*(volatile unsigned int *)0x10060004 = 23805;
++	*(volatile unsigned int *)0x10060008 = 23805;
++	*(volatile unsigned int *)0x10060000 = 0xff39;
++
+ 	/* Allow framebuffer to be written to */
+ 	*(int*) (DECON_F_BASE + HW_SW_TRIG_CONTROL) = 0x1281;
+ 	return 0;

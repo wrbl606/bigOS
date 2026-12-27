@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from bigos import accounts, device, profile
-from bigos.tools import verify_floors
+from bigos.tools import device_packaging, verify_floors
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -72,6 +72,11 @@ def gate_device() -> list[str]:
             errors.append(f"starlte driver-guards missing mark {required}")
     if guards["policy"].get("never_rmmod") is not True:
         errors.append("starlte driver-guards must forbid rmmod")
+    # postmarketOS/Nura-style packaging metadata, patch queue, config, boot
+    # manifest and licence/provenance checks.
+    for codename in ("qemu-virt", "samsung-starlte"):
+        pkg_errors, _warnings = device_packaging.validate_device_packaging(codename, ROOT)
+        errors.extend(pkg_errors)
     return errors
 
 

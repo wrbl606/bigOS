@@ -1,0 +1,35 @@
+# Explicit local deltas for the starlte mainline kernel, applied last by
+# scripts/export-kernel-config.sh and by the device build/APKBUILD.
+# Keep this list small: the canonical config is config-postmarketos-exynos9810.aarch64.
+
+# boot / storage / security requirements from device.toml
+CONFIG_EXT4_FS=y
+CONFIG_FS_ENCRYPTION=y
+CONFIG_SCSI_UFSHCD=y
+CONFIG_SCSI_UFSHCD_PLATFORM=y
+CONFIG_SCSI_UFS_EXYNOS9810=y
+
+# display, GPU, touch, USB gadget and charging
+CONFIG_DRM=y
+CONFIG_DRM_S9P_DECON=y
+CONFIG_DRM_PANFROST=y
+CONFIG_DRM_EXYNOS_BOOTFB=y
+CONFIG_FB=y
+CONFIG_FRAMEBUFFER_CONSOLE=y
+CONFIG_BACKLIGHT_CLASS_DEVICE=y
+CONFIG_TOUCHSCREEN_S6SY761=y
+CONFIG_INPUT_TOUCHSCREEN=y
+CONFIG_USB_GADGET=y
+CONFIG_USB_CONFIGFS=y
+CONFIG_USB_CONFIGFS_ACM=y
+CONFIG_USB_CONFIGFS_NCM=y
+CONFIG_USB_CONFIGFS_F_FS=y
+CONFIG_CHARGER_MAX77705=y
+CONFIG_BATTERY_MAX17042=y
+
+# Exynos 9810 SoC helpers
+CONFIG_S9P_ACPM=y
+CONFIG_ARM_S9P_CPUFREQ=y
+CONFIG_PCIE_EXYNOS9810=y
+CONFIG_BRCMFMAC=y
+CONFIG_BRCMFMAC_PCIE=y

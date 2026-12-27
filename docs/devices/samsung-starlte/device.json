@@ -2,7 +2,7 @@
   "id": "samsung-starlte",
   "name": "Samsung Galaxy S9",
   "maker": "Samsung",
-  "model": "SM-G960N",
+  "model": "SM-G960F",
   "codename": "starlte",
   "maintainer": "Ometh Abeyrathne",
   "contact": "https://github.com/Zerone-Laboratories/ztos-device-samsung-starlte",

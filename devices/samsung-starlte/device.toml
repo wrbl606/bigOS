@@ -7,6 +7,8 @@ schema = 1
 codename = "samsung-starlte"
 name = "Samsung Galaxy S9"
 arch = "aarch64"
+screen_width = 1440
+screen_height = 2960
 status = "tested"
 origin = "native"
 security_tier = "unlocked_bootloader"
@@ -20,7 +22,11 @@ mainline = true
 version = "7.1.0"
 soc = "exynos9810"
 gpu_driver = "panfrost"
-patches_queue = "kernel-patches.txt"
+pmos_flavor = "postmarketos-exynos9810"
+pmos_config = "kernel/config-postmarketos-exynos9810.aarch64"
+config_additions = "kernel/config-additions"
+patches = "kernel/patches"
+modules_manifest = "kernel/modules.toml"
 
 [boot]
 flash_method = "twrp"
@@ -29,6 +35,8 @@ cmdline = "root=LABEL=ZR_ARCH rw quiet"
 dtb = "samsung/exynos9810-starlte"
 append_dtb = true
 sparse = true
+manifest = "boot/boot-image.json"
+install_metadata = "install.json"
 # Only BOOT and USERDATA are written; SYSTEM/VENDOR/EFS stay stock/untouched.
 partitions_written = ["BOOT", "USERDATA"]
 partitions_readonly = ["SYSTEM", "VENDOR", "EFS"]
@@ -66,16 +74,6 @@ nits_path = "/var/lib/ztos/panel-bl-nits.txt"
 # All of this stays in the device env file, never hardcoded in bigos-core.
 quirks_env = "graphics-quirks.env"
 impeller = false
-
-[kernel.patches]
-# Patches that make the mainline 7.1 DECON/panel pair flip at 60 fps.
-queue = [
-  "kernel/patch-decon-flip.py",
-  "kernel/patch-decon-panel-io.py",
-  "kernel/patch-decon-panel-lock.py",
-  "kernel/patch-decon-wake.py",
-  "kernel/s9p-decon-backlight.patch",
-]
 
 [power]
 # No true suspend on this mainline port: C2 idle + zrn-hotplug/cpuidle.
