@@ -7,6 +7,9 @@ stock/
 build/
 out/
 dist/
+# per-device packaging/build helper scripts are source, not build output
+!devices/*/build/
+!devices/*/build/**
 # bring-up recordings, screenshots and logs (see archive/MANIFEST.txt)
 archive/
 third_party/vendor-kernel/

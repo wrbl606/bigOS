@@ -322,7 +322,16 @@ def validate_boot_manifest(
             errors.append(f"{codename}: boot loader source missing")
         elif not (ROOT / src).exists():
             gitmodules = ROOT / ".gitmodules"
-            listed = gitmodules.exists() and f"path = {src}" in gitmodules.read_text()
+            submodule_paths: list[str] = []
+            if gitmodules.exists():
+                for line in gitmodules.read_text().splitlines():
+                    key, sep, val = line.partition("=")
+                    if sep and key.strip() == "path":
+                        submodule_paths.append(val.strip().rstrip("/"))
+            listed = any(
+                src == sub or src.startswith(sub + "/")
+                for sub in submodule_paths if sub
+            )
             if not listed:
                 errors.append(f"{codename}: boot loader source {src!r} does not exist")
         patches = bootloader.get("patches", [])

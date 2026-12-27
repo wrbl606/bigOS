@@ -123,7 +123,8 @@ def kernel_patch_queue(device: dict[str, Any]) -> list[str]:
     """
     kernel = device.get("kernel", {})
     root = Path(device.get("_root", "."))
-    rel = kernel.get("patches")
+    patches_cfg = kernel.get("patches")
+    rel = patches_cfg if isinstance(patches_cfg, str) else None
     if rel:
         path = device_ref_path(device, rel)
         if path.is_dir():
@@ -148,7 +149,9 @@ def kernel_patch_queue(device: dict[str, Any]) -> list[str]:
             if line and not line.startswith("#"):
                 out.append(line)
         return out
-    return list(kernel.get("patches", {}).get("queue", []))
+    if isinstance(patches_cfg, dict):
+        return list(patches_cfg.get("queue", []))
+    return []
 
 
 def load_driver_guards(device: dict[str, Any], repo_root: str | Path | None = None) -> dict[str, Any] | None:
