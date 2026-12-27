@@ -59,6 +59,25 @@ jobs:
           git -C linux-7.1 commit -qm "linux v7.1"
           BIGOS_KERNEL_TREE=$PWD/linux-7.1 scripts/validate-device.sh samsung-starlte
 
+  app-sandbox-runtime-gate:
+    name: App sandbox runtime enforcement (bubblewrap + seccomp)
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/development')
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install bubblewrap and static probe compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap build-essential
+      - name: Allow unprivileged user namespaces
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
+      - name: Run e2e app sandbox enforcement test
+        env:
+          BIGOS_REQUIRE_SANDBOX_RUNTIME: "1"
+        run: python3 -m unittest tests.test_sandbox_runtime -v
+
   qemu-security-gate:
     name: QEMU build and in-image security gate (prod profile)
     runs-on: ubuntu-24.04
