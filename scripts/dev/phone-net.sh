@@ -1,6 +1,6 @@
 #!/bin/bash
 # Bring up the host side of the phone's USB networking link: host
-# 172.16.42.2/24, phone 172.16.42.1/24 (set by zboot-usb-gadget on the phone).
+# 172.16.42.2/24, phone 172.16.42.1/24 (set by bigos-usbd on the phone).
 # Needs sudo once. The interface is the one with MAC 02:5a:42:00:00:02.
 set -euo pipefail
 IFACE=${1:-}

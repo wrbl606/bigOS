@@ -42,7 +42,7 @@ The staged bundle is `build/ui-samples/com.bigos.sample.tauri/`.
 
 The sample animates the progress-bar shimmer in CSS (`@keyframes`) and renders
 the same Updates screen as the other samples. There is no built-in FPS logger;
-use `WAYLAND_DEBUG=1`, ztMETRO's frame logs, or `perf`/`sysprof` to compare
+use `WAYLAND_DEBUG=1`, Denial's frame logs, or `perf`/`sysprof` to compare
 frame pacing and WebProcess/UI-process memory on the S9. Expect the highest
 resident memory and two processes (Rust host + WebKit web process) of the
 samples here.

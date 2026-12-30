@@ -1,0 +1,26 @@
+[Unit]
+Description=bigOS filtered session-bus proxy for app %i
+Documentation=file:///usr/share/doc/bigos/sandbox.md
+ConditionPathExists=/usr/lib/bigos/apps/%i/manifest.json
+PartOf=bigos-app@%i.service
+Before=bigos-app@%i.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+# The session bus is per-user (UID 1000) and rejects app UIDs.
+User=1000
+RuntimeDirectory=bigos-proxy-%i
+RuntimeDirectoryMode=0700
+UMask=0000
+Environment=PYTHONPATH=/usr/local/lib
+ExecStart=/usr/local/bin/bigos-dbus-proxy %i
+Restart=on-failure
+RestartSec=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+# Only the proxy runtime directory and the already-filtered session bus.
+ReadWritePaths=/run/bigos-proxy-%i
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes

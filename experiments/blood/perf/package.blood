@@ -1,0 +1,8 @@
+Package {
+    name: "bigos.coru.perf"
+    deps: [
+        Dep { name: "bigos.coru.model", source: .Path { path: "../coru-model" } }
+        Dep { name: "verify", source: .Blood }
+    ]
+    ffi: Ffi {}
+}

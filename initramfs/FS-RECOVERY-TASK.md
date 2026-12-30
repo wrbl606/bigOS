@@ -30,8 +30,8 @@ Do not delete user data.
    Bound it: count attempts somewhere that survives reboot and is writable when root is not
    (e.g. a pstore/efivar/zboot mechanism, or the root fs itself after repair); after 3
    consecutive failed recoveries, boot on anyway with the failing units skipped (or reach
-   graphical target) and show a ztMETRO notification, rather than looping forever. Reset the
-   counter after a successful boot (when ztMETRO is up).
+   graphical target) and show a Denial notification, rather than looping forever. Reset the
+   counter after a successful boot (when Denial is up).
    Also keep the existing zboot deadman behaviour working (/run/zboot.hold).
 3. Shutdown hardening: make sure root is remounted ro / synced before the final reset
    (check systemd-shutdown logs via pstore, the watchdog, zrn modules that block rmmod), and

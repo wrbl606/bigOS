@@ -9,7 +9,7 @@ mkdir -p "$LOG"
 # The display may have been re-lit while the detached service waited for the
 # cable to be removed. Ask zrnperfd to blank it now, then require DRM to
 # confirm the panel is off before the suspend helper starts.
-CTL=$ZTOS_RUNTIME_DIR/ztmetro.ctl
+CTL=$ZTOS_RUNTIME_DIR/bigos-session.ctl
 if [ -p "$CTL" ]; then
     printf 'screen off\n' > "$CTL"
 fi

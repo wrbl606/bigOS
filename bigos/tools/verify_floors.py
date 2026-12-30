@@ -159,8 +159,8 @@ def check_image(root: Path) -> list[str]:
         for repo in ("aur", "alarm"):
             if re.search(rf"(?m)^\s*\[{repo}\]\s*$", pacman_conf.read_text()):
                 errors.append(f"pacman.conf enables forbidden repository [{repo}]")
-    if (root / "usr/src/ztmetro").exists():
-        errors.append("image keeps ztmetro build source tree /usr/src/ztmetro")
+    if (root / "usr/src/bigos-services").exists():
+        errors.append("image keeps bigOS service build source tree /usr/src/bigos-services")
     return errors
 
 

@@ -33,6 +33,25 @@ Tools used to find this, in the scratchpad of the session: raw register
 pokes over /dev/mem, a loopback test, and reading the UART pins as GPIO
 inputs with pull-downs (the chip drives its TX high once powered).
 
+## Audio-player milestone workaround: hide BLE (2026-12-27)
+
+For the audio-player milestone, `/etc/bluetooth/main.conf` sets
+`ControllerMode = bredr`. A dual-mode headset such as the Moondrop Space
+Travel 2 Ultra advertises a separate LE identity (random/private address)
+alongside its classic BR/EDR audio identity. BlueZ exposes both as `Device1`
+objects with the same name; Denial's current Bluetooth list does not show the
+transport or deduplicate them, so tapping the LE row calls `Pair()` on a
+non-pairable advertisement and times out after about 20–25 seconds with a
+generic error.
+
+`ControllerMode = bredr` keeps the controller in classic BR/EDR mode, so the
+LE advertisement does not appear and only the pairable classic audio entry is
+shown. Put the headset in pairing mode and select that entry. Tradeoff: this
+disables all Bluetooth Low Energy functionality (BLE-only peripherals, GATT
+and LE Audio) for now. Revert to `ControllerMode = dual` or remove the key
+when Denial's Flutter UI and Settings app gain transport-aware
+deduplication and pairing guidance.
+
 ## The original plan (2026-10-18, morning)
 
 The BCM4361 is one chip for Wi-Fi and Bluetooth. Wi-Fi works over PCIe

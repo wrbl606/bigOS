@@ -1,9 +1,9 @@
-# ztMETRO screen rotation: shell design
+# Screen rotation: shell design
 
 Status: stage 0 is built and verified on the phone. Stages 1 (bar glyph cells)
 and 2 (rotation engine, landscape Start full view) are written; see "Stage 1
 and 2 as built". The earlier status: stage 0a is implemented in
-`ztmetro/ztmetro.c`, and stage 0b for input, apps, keyboard and keypop,
+the Denial compositor, and stage 0b for input, apps, keyboard and keypop,
 switcher, loading/compiling, Hyperscan, volume banner, toast and dialog. Start,
 the app list, the letter board, the row menu and tile editing are NOT converted:
 they move to stage 2 with the landscape layout. Shade, peek, bars, frost, lock,
@@ -105,7 +105,7 @@ Owner: "on start screen rotation, the nav bar becomes black for a second".
 Cause: `diffuse` was forced to 0 for all of FREEZE and TURN, so both bars
 cut to the opaque background (black in dark) and cut back to frost at rest.
 
-**Turn (all in `ztmetro.c`).**
+**Turn (Denial compositor).**
 
 - Each rest frame records what the bars showed: hit, frosted, `diffuse`,
   veil (`bar_rest_*`).
@@ -610,12 +610,12 @@ Where the code differs from, or pins down, the design below:
   orient 90. Daemon 270 (left edge up) means the physical top edge is on the
   viewer's RIGHT: shell orient 270. Daemon 0 is shell orient 0. Daemon 180
   (upside down) is not supported and keeps the current orientation. The same
-  mapping is stated in a comment in `ztmetro.c` (`orient_from_daemon`).
+  mapping is handled by Denial's orientation sensor.
 - **Turn timing.** 300 ms for 90 degrees, 400 ms for 180 degrees, curve
   cubic-bezier(0.2, 0, 0, 1) (fast start). It starts on the frame after the line
   arrives, with no added delay. These are named constants for tuning on the
   device: `ROT_MS_90`, `ROT_MS_180`, `ROT_BEZIER_X1/Y1/X2/Y2`.
-- **App allowlist.** A small, easily edited table in `ztmetro.c`
+- **App allowlist.** A small, easily edited compositor policy table
   (`ROTATE_APPS[]`):
   - Rotate once the core live-resize fix lands: ztsettings, the store, devices,
     osial, files, power, sound, contacts, the browser.
@@ -632,7 +632,7 @@ Where the code differs from, or pins down, the design below:
   preferred mode, sets `scale = roundf(px/360*size_step*20)/20` (4.0 on the S9),
   then `wlr_output_effective_resolution(..., &server->width, &server->height)`,
   which gives 360x740 points.
-- The scale reaches apps through `ZTMETRO_SCALE` and per surface through
+- The scale reaches apps through the session environment and per surface through
   `wlr_surface_set_preferred_buffer_scale` and
   `wlr_fractional_scale_v1_notify_scale` (`server_new_surface`).
 - `projection_set` builds one perspective projection over the whole glass. The

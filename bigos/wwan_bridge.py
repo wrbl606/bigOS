@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Minimal ModemManager1 D-Bus facade for Phosh's cellular indicators.
+"""Minimal ModemManager1 D-Bus facade for bigOS cellular indicators.
 
-Phosh's WWAN backend (libmm-glib, ``wwan-backend=modemmanager``) reads modem
-state from the system bus name ``org.freedesktop.ModemManager1``.  bigOS does
-not run ModemManager on the S9; the modem is owned by ztoscorenetworkingd and
-exposed through ztOSIAL's generic/vendor ``Modem1`` interface.
+Standard ModemManager1 clients read modem state from the system bus name
+``org.freedesktop.ModemManager1``.  bigOS does not run ModemManager on the S9;
+the modem is owned by ztoscorenetworkingd and exposed through ztOSIAL's
+generic/vendor ``Modem1`` interface.
 
 This service polls IAL ``Modem1`` and exports just enough of ModemManager's
-ObjectManager/Modem/Modem3gpp interfaces for Phosh to show presence, SIM,
-lock, signal strength, access technology, operator and radio enabled/disabled
-in the top panel and quick settings.  The Modem.Sim property carries the SIM
-object path but no SIM object is exported yet.  It is deliberately read-only:
-data, calls and SMS stay on their existing bigOS paths.
+ObjectManager/Modem/Modem3gpp interfaces for the session UI to show presence,
+SIM, lock, signal strength, access technology, operator and radio
+enabled/disabled.  The Modem.Sim property carries the SIM object path but no
+SIM object is exported yet.  It is deliberately read-only: data, calls and SMS
+stay on their existing bigOS paths.
 """
 from __future__ import annotations
 

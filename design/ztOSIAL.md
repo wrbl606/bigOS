@@ -7,7 +7,7 @@ Written 2026-10-26; implemented for BETA-1 (0.2.0) the same night.
 | Step | State |
 |---|---|
 | 1. Spec | done: `ial/spec/`, 13 interfaces; `ztos-ial check` |
-| 2. Read-only interfaces | done: `ztos-iald` with generic backends (`ial/ztos_ial/backends/generic.py`), the S9's (`devices/samsung-starlte/vendor/ztos/ial/starlte.py`); `libztos-ial` (C, LGPL) and the Python client (`ztos.ial` in the SDK); ztMETRO takes its backlight and battery from Display1 and Power1, Settings and the hardware test their nodes through `core/ztos-hw.h` |
+| 2. Read-only interfaces | done: `ztos-iald` with generic backends (`ial/ztos_ial/backends/generic.py`), the S9's (`devices/samsung-starlte/vendor/ztos/ial/starlte.py`); `libztos-ial` (C, LGPL) and the Python client (`ztos.ial` in the SDK); Denial takes its backlight and battery from Display1 and Power1, and hardware nodes are accessed through the typed IAL interfaces |
 | 3. Policy interfaces | done for Perf1: zrnperfd takes its caps, thermal sensors, GPU and battery nodes from `/run/ztos-ial/Perf1.env` (`perfd/perfial.c`), the S9's as fallback. Sleep1 serves zrn-sleepd's state; zrn-sleepd itself is unchanged |
 | 4. Optional interfaces | served (Sensors1, Haptics1, Lights1, Modem1, CallAudio1, AudioDevice1, Accel1, Android1); the apps still talk to the S9 daemons directly for calls, SMS and sensors |
 | 5. Packages and `/vendor` | layout done, not pacman packages yet: the installer builds the GSI (`ztos build --target gsi`, a tarball) and adds a device layer (`devices/<dir>/layer.sh`, `vendor/`, `overlay/`, `packages.txt`); the running S9 was moved in place (`devices/samsung-starlte/migrate-beta1.sh`) |
@@ -18,7 +18,7 @@ Written 2026-10-26; implemented for BETA-1 (0.2.0) the same night.
 
 The user is no longer hard-coded: `/etc/ztos/user.conf` (written at install
 and first boot; UID 1000's passwd entry without it), read through
-`/usr/lib/ztos/user.sh`, `ztos_user.py` and `ztmetro/ztos-user.h`;
+`/usr/lib/ztos/user.sh`, `ztos_user.py` and `services/system/ztos-user.h`;
 `ztos-user-dropins` writes what cannot read it.
 
 Decisions taken (2026-10-26): the Waydroid image ships as a recipe only;
@@ -34,7 +34,7 @@ ztOS splits into a **generic system** that is the same on every phone and a
 interfaces for the hardware that standard Linux does not already cover.
 
 - The generic system is built once per release for all aarch64 phones: the
-  **ztOS GSI** (generic system image). It holds ztMETRO, the apps, the SDK,
+  **ztOS GSI** (generic system image). It holds Denial, the apps, the SDK,
   the generic services, the Android runtimes (ATL and the stripped Waydroid)
   and generic ztOSIAL backends.
 - A device layer holds the kernel, modules, firmware, boot setup, a manifest
@@ -55,9 +55,9 @@ through the whole tree. Examples from today's code:
 
 | Where | What is S9-only |
 |---|---|
-| `ztmetro/perfd/zrnperfd.c` | cluster layout, `BIG_KHZ_1/2/4` caps, `s9p_cpufreq` temperatures, `17500000.gpu` devfreq |
-| `rootfs/overlay/usr/local/sbin/ztos-panel-bl`, ztMETRO | Samsung AOR brightness table, `/sys/class/backlight/s9p-panel` |
-| ztMETRO, Power Management, perfd | battery at `max170xx_battery`, charger at `max77705-charger` |
+| `services/system/perfd/zrnperfd.c` | cluster layout, `BIG_KHZ_1/2/4` caps, `s9p_cpufreq` temperatures, `17500000.gpu` devfreq |
+| `rootfs/overlay/usr/local/sbin/ztos-panel-bl`, Denial | Samsung AOR brightness table, `/sys/class/backlight/s9p-panel` |
+| Denial, Power Management, perfd | battery at `max170xx_battery`, charger at `max77705-charger` |
 | `zrn-sleepd` | Exynos SoC sleep, its wake sources and traps |
 | `ztoscsf-sensord`, `ztoscsf-sensorhub` | Samsung SSP sensor hub (`/sys/class/sec/sensorhub`) |
 | `ztoscorenetworkingd`, `zrn-modem` | Samsung Shannon modem (`/dev/umts_ipc0`) |
@@ -65,7 +65,7 @@ through the whole tree. Examples from today's code:
 | `zrn_haptic`, `zrn_led`, `zrn-hotplug`, `zrn-cpuidle`, `zrn-score` | S9 drivers that apps check by module name |
 
 Every one of these blocks a second phone. ztConflo can already build an
-image for 135 mainline phones, but ztMETRO on them finds none of the paths
+image for 135 mainline phones, but the shell on them finds none of the paths
 above.
 
 ## Goals and non-goals
@@ -73,7 +73,7 @@ above.
 Goals:
 
 - One GSI per release, booted unchanged on every supported phone.
-- A device layer that a community porter can write without reading ztMETRO's
+- A device layer that a community porter can write without reading the shell's
   source.
 - Each interface versioned, with a compatibility check at build time and at
   boot.
@@ -87,7 +87,7 @@ Goals:
 Non-goals:
 
 - Downstream (vendor Android) kernels. Unchanged from ztConflo: no Mesa GPU
-  driver, no ztMETRO.
+  driver, no Denial.
 - 32-bit phones.
 - A stable in-kernel ABI. Kernel and modules always ship together in the
   device layer.
@@ -119,7 +119,7 @@ Each interface is a D-Bus interface on the system bus, named
 
 - Language-neutral: porters write backends in C, Python or Rust.
 - Process isolation, as in Treble: a crashing backend restarts under systemd
-  and does not take ztMETRO with it.
+  and does not take Denial with it.
 - Introspection, polkit for privileged calls, bus activation for backends
   that are only needed sometimes.
 - ztOS already depends on it (BlueZ, NetworkManager, logind).
@@ -152,7 +152,7 @@ remove anything.
 | `Accel1` | no | an inference accelerator for small models (IntelligentBoost) | CPU | `zrn-score` (SCORE DSP) |
 | `Android1` | no | what the Android container needs from the device: GPU mode for Waydroid (`gbm`, `minigbm`), codec hints, sensor and haptic bridges, memory budget | from kernel config and manifest | manifest values used today in `waydroid.cfg` |
 
-A capability the device lacks is absent from the manifest. ztMETRO and the
+A capability the device lacks is absent from the manifest. Denial and the
 apps ask `Device1.Capabilities` and hide what is not there (the dialer
 without `Modem1`, the auto-brightness toggle without a light sensor), instead
 of probing module names as they do now.
@@ -160,7 +160,7 @@ of probing module names as they do now.
 ### Client side
 
 `libztos-ial` (C, with Python bindings for the SDK) wraps the interfaces:
-connect, version check, typed calls, change signals. ztMETRO, the apps and the
+connect, version check, typed calls, change signals. Denial, the apps and the
 generic services use only this library, never a device path. ztOS SDK apps
 get the same through `ztos.ial`.
 
@@ -219,7 +219,7 @@ update apart:
 
 | Path | Owner | Contents |
 |---|---|---|
-| `/usr`, `/etc` defaults | GSI packages (`ztos-*`) | ztMETRO, apps, SDK, generic services, generic backends, Waydroid and ATL |
+| `/usr`, `/etc` defaults | GSI packages (`ztos-*`) | Denial, apps, SDK, generic services, generic backends, Waydroid and ATL |
 | `/vendor` | device packages (`ztos-vendor-<codename>`) | manifest, backends, units, udev rules, UCM profiles, brightness tables, firmware overrides |
 | `/usr/lib/modules/<kver>`, `/boot` | device packages (`ztos-kernel-<codename>`) | kernel, modules, dtb, initramfs |
 | `/etc`, `/var`, `/home` | the user | settings and data |
@@ -262,7 +262,7 @@ built kernel's config; `ztos-ial check` checks them at boot.
 | Need | Options | Without it |
 |---|---|---|
 | systemd, cgroups v2, namespaces | `CGROUPS`, `MEMCG`, `CPUSETS`, `NAMESPACES`, `PSI` | no boot (hard requirement) |
-| GPU | the Mesa driver's kernel side | no ztMETRO (hard, already enforced) |
+| GPU | the Mesa driver's kernel side | no Denial (hard, already enforced) |
 | zram, PSI memory pressure | `ZRAM`, `PSI` | memory policy off |
 | Waydroid | `ANDROID_BINDER_IPC`, `ANDROID_BINDERFS`, `MEMFD_CREATE`, `VETH`, `BRIDGE`, `NF_TABLES`, `NETFILTER_XT_*` | Waydroid hidden |
 | USB networking | `USB_CONFIGFS_NCM` or `_ECM`, `_RNDIS` | no SSH over USB |
@@ -272,7 +272,7 @@ built kernel's config; `ztos-ial check` checks them at boot.
 
 | Repository | Contents | Released as |
 |---|---|---|
-| `ztos-core` | ztMETRO, apps, SDK, generic services (perf policy, memory policy, store, updater), Android runtimes (ATL glue, `ztos-waydroid`), `os/` package lists, overlays and wallpapers | `ztos-*` pacman packages, GSI |
+| `ztos-core` | Denial, apps, SDK, generic services (perf policy, memory policy, store, updater), Android runtimes (ATL glue, `ztos-waydroid`), `os/` package lists, overlays and wallpapers | `ztos-*` pacman packages, GSI |
 | `ztos-ial` | interface specs (XML), `libztos-ial` and Python bindings, `ztos-ial check` and `ztos-ial test`, generic backends, porting guide | `ztos-ial*` packages, part of the GSI |
 | `ztos-device-samsung-starlte` | kernel patches and config, device tree, out-of-tree modules (abox, bbd, haptics, LED, modem, SCORE, hotplug, cpuidle), firmware, S9 backends, units, manifest, boot image build (uniLoader) | `ztos-kernel-starlte`, `ztos-vendor-starlte` |
 | `ztos-build` | GSI assembly, release signing, the pacman repository, the installer (`installer/ztos`), QEMU target | GSI images, installer |
@@ -286,10 +286,10 @@ What moves where, from today's `ztOSMobile`:
 
 | Today | Goes to |
 |---|---|
-| `ztmetro/` (shell, apps), `sdk/`, `apps/`, `os/` (except `overlay-starlte`, `packages/starlte`) | `ztos-core` |
+| `services/system/`, `bigos/`, `sdk/`, `apps/`, `os/` (except `overlay-starlte`, `packages/starlte`) | `ztos-core` |
 | `android/waydroid/`, `android/atl/`, `os/overlay/usr/local/bin/ztos-android` | `ztos-core` (`ztos-waydroid`, `ztos-atl`) |
-| `ztmetro/perfd` | `ztos-core` as the policy engine; topology, caps and sensors read from `Perf1` |
-| `ztmetro/sensord`, `ztmetro/modemd`, `ztmetro/csf` | split: client side to `ztos-core`, S9 backends to the device repo |
+| `services/system/perfd` | `ztos-core` as the policy engine; topology, caps and sensors read from `Perf1` |
+| `services/system/sensord`, `services/system/modemd`, `services/system/coru` | split: client side to `ztos-core`, S9 backends to the device repo |
 | `kernel/`, `scripts/build-boot.sh`, `initramfs/`, `firmware/`, `prebuilts/modules` | `ztos-device-samsung-starlte` |
 | `audio/`, `sensors/`, `haptics/`, `leds/`, `modem/`, `score/`, `power/`, `bluetooth/`, `camera/` | `ztos-device-samsung-starlte` |
 | `rootfs/overlay` | split by file: generic to `ztos-core`, S9 to the device repo |
@@ -310,7 +310,7 @@ New pipeline:
 1. **GSI.** Take the GSI for the requested release: download the signed GSI
    (or build it once with `ztos-build`), verify it, cache it in
    `~/.cache/ztconflo/gsi/<version>/`. Shared by every phone, so building a
-   second phone does not rebuild ztMETRO under qemu.
+   second phone does not rebuild the shell under qemu.
 2. **Kernel side.** As now: `origin = "pmos"` builds the pmaports kernel,
    firmware and initramfs; `origin = "native"` installs `ztos-kernel-<codename>`
    from the ztOS repository, or builds it from `[source.native]`.
@@ -323,7 +323,7 @@ New pipeline:
    the entry's `overlay/` under `/vendor`, and UCM and udev files from the
    pmaports device package.
 5. **Assemble.** Unpack the GSI, add the device layer, modules and firmware,
-   configure (user, hostname, `[ztmetro]`), and run `ztos-ial check` inside the
+   configure (user, hostname, display settings), and run `ztos-ial check` inside the
    root under qemu.
 6. **Images.** `boot.img` and `rootfs.img` as today; later, `system.img` and
    `vendor.img` for phones with room for version 2.
@@ -363,7 +363,7 @@ porter needs more (a better brightness curve, a vendor modem), the path is:
 
 The S9 is the other direction: a fully native device whose backends are
 examples for the porting guide. Because both kinds of phone run the same GSI,
-an app or ztMETRO fix reaches every phone in the next GSI release.
+an app or Denial fix reaches every phone in the next GSI release.
 
 ## Migration plan
 
@@ -372,7 +372,7 @@ Each step leaves the S9 working and is its own release-candidate build.
 1. **Spec.** Write the version 1 interface XML and `ztos-ial check`. No
    behaviour change.
 2. **Read-only interfaces first.** `Device1`, `Power1`, `Display1`: S9
-   backends wrap today's paths; ztMETRO, Power Management and Settings switch
+   backends wrap today's paths; Denial, Power Management and Settings switch
    to `libztos-ial`. The generic backends are tested on the QEMU target.
 3. **Policy interfaces.** `Perf1`, `Sleep1`: zrnperfd and zrn-sleepd split
    into generic policy (core) and S9 backend (device repo). IntelligentBoost,

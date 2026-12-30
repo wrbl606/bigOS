@@ -35,14 +35,14 @@ xxmustafacooTR/exynos-linux-stable; same numbers as `stock/twrp-live.dts` `hapti
 
 ## Ring vibration patterns
 
-* `ztmetro/core/zrnvibe.h` (header only, shared). Patterns: short, long, double, burst, heartbeat,
+* The former shell core's `zrnvibe.h` (header only, shared). Patterns: short, long, double, burst, heartbeat,
   rising, match ringtone, off. A child process plays them as one rumble effect per pulse; SIGTERM
   brakes and exits. Even if killed hard, the motor stops within one pulse.
 * "match" reads the ringtone wav (16-bit PCM) at runtime: 10 ms loudness, one pulse per note (a dip
   below half the local loudness starts a new one), strength follows loudness, pulses no closer than
   130 ms start to start and no longer than 600 ms, loops with the wav's length. No ffmpeg needed.
   Unreadable wav falls back to "long".
-* Config: `~/.config/ztmetro/ring-vibration` is now `ring silent pattern` (old two-number files still read; pattern
+* Config: `~/.config/bigos/ring-vibration` is now `ring silent pattern` (old two-number files still read; pattern
   defaults to long).
 * `ztphone.c`: call_sound() starts the pattern when a call is incoming and restarts it if the pattern or ringtone changes;
   `sound_stop()` also stops it, and every answer, ignore, hangup and call-end path already calls sound_stop().
@@ -60,7 +60,7 @@ the ringtone plays with it. Leaving the page stops both.
 
 * `/usr/lib/modules/7.1.0-zboot/extra/zrn-haptic.ko` = new driver (old: `zrn-haptic.ko.before-haptics`). It loads at next boot.
 * `/usr/local/bin/ztphone`, `/usr/local/bin/ztsettings` (backups `*.before-haptics`). Built in `~/agent-haptics` from the
-  laptop's current `ztmetro/` tree (the repo is newer than `~/ztmetro-phase2`), so ztsettings also carries the other
+  current repository tree (newer than the old `~/ztmetro-phase2` checkout), so the old settings app also carried the other
   person's uncommitted wallpaper-worker changes.
 * Live state: to test without a reboot I loaded `zrn-haptic-dev.ko` with insmod, unbound the old driver from
   `max77705-haptic` and bound the dev one (no rmmod anywhere). The old module is still loaded but unbound. At next boot
@@ -70,7 +70,7 @@ the ringtone plays with it. Leaving the page stops both.
 
 * No accelerometer on the phone (sensor hub failed), so strength and crispness were not measured, only timing.
   Feel needs the user's hands; tune with the module parameters above.
-* The HAPS table in `ztmetro.c` (tick/tap/click/heavy/key lengths and levels) is unchanged; the shell was not restarted.
+* The shell HAPS table (tick/tap/click/heavy/key lengths and levels) is unchanged.
   The shell finds the new input device on its own (rescans within 3 s of a failed write).
 * Settings page was checked with `ztsettings --render` screenshots only (not driven on the live screen); taps on the
   pickers and "feel it" are untested by hand. Pattern playback was tested through a harness using the same header

@@ -84,7 +84,7 @@ splash_theme() {
 	u=$(sed -n '/^\[initial_session\]/,/^\[/s/^[[:space:]]*user[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
 		$r/etc/greetd/config.toml 2>/dev/null | head -n 1)
 	home=$(awk -F: -v u="$u" '$1 == u { print $6 }' $r/etc/passwd 2>/dev/null)
-	cfg=$r$home/.config/ztmetro/config
+	cfg=$r$home/.config/bigos/splash.conf
 	val() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p" "$cfg" 2>/dev/null | tail -n 1; }
 	theme=dark
 	case "$(val theme)" in light|1) theme=light ;; esac

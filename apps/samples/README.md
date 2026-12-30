@@ -20,12 +20,12 @@ They are not preinstalled into images.
 
 ## What to measure on the S9
 
-Use the same workload on each sample: open from ztMETRO, wait for first frame,
+Use the same workload on each sample: open from Denial, wait for first frame,
 continuously scroll the release notes, tap the buttons, and observe the
 animated progress bar. Record:
 
 - FPS and frame pacing while scrolling/animating (`BIGOS_SAMPLE_FPS=1` where
-  supported; see each sample's README), plus ztMETRO's `app '…': first frame`
+  supported; see each sample's README), plus Denial's `app '…': first frame`
   log line for buffer size and scale.
 - Cold start time, resident memory (`smem`/`/proc/<pid>/status`), binary and
   shared-library footprint on the root filesystem.
@@ -97,7 +97,7 @@ sudo bigos-appctl install \
   --pubkey-dir /etc/bigos/trusted-keys
 ```
 
-Then launch from ztMETRO's app list (the bundle's `.desktop` entry is
+Then launch from Denial's app list (the bundle's `.desktop` entry is
 installed by `bigos-appctl`), or start the sandboxed unit directly:
 
 ```sh
@@ -200,7 +200,7 @@ Qt 6.4.2, GTK 4.14, Slint 1.19.1, eframe/egui 0.38.1, Tauri 2.13.1 and GPUI
   frontend embedded; no FPS logger in this sample.
 - `gpui`: built and ran under Weston (X11 backend with a seat) using
   `WGPU_BACKEND=gl` at 58-59 fps in software. A bare headless Weston without a
-  `wl_seat` makes GPUI panic; real compositors such as ztMETRO provide one.
+  `wl_seat` makes GPUI panic; real compositors such as Denial provide one.
 - `egui`: built and ran under headless Weston/llvmpipe at 36-39 updates/s.
 
 These software-rendered results only prove the samples build, link and render

@@ -29,7 +29,7 @@ def wr(o, v):
 # DECON0 and its hardware-trigger control: in command mode a frame transfer starts on
 # every TE edge while the trigger is unmasked, and it shares the command FIFO, so a
 # panel command sent in the middle of one is dropped. Samsung masks the trigger around
-# its panel commands; so do we. If this script dies with the trigger masked, ztMETRO's
+# its panel commands; so do we. If this script dies with the trigger masked, the compositor's
 # next frame unmasks it again (the driver does that on every flip).
 dec = mmap.mmap(os.open("/dev/mem", os.O_RDWR | os.O_SYNC), 0x1000, offset=0x16030000)
 TRIG, TRIG_EN, TRIG_MASK = 0x70, 1 << 0, 1 << 4

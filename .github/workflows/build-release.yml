@@ -150,7 +150,7 @@ jobs:
             
             #### 1. Samsung Galaxy S9 (starlte)
             * **`ztos-starlte-boot.img`**: Mainline 7.1 Linux kernel boot image for `BOOT` partition.
-            * **`ztos-starlte-root.img.zst` / `.xz`**: Full 10 GB Arch Linux ARM rootfs with ztMETRO shell, drivers and native apps.
+            * **`ztos-starlte-root.img.zst` / `.xz`**: Full 10 GB Arch Linux ARM rootfs with the Denial shell, drivers and native apps.
             
             #### 2. QEMU PC Emulator (ARM64 virt)
             * **`ztos-qemu.img.zst` / `.xz`**: Preconfigured GPT disk image with EFI bootloader, ready to boot via `installer/ztos emulator`.

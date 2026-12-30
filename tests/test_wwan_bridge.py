@@ -32,7 +32,7 @@ READY = {
 
 
 class WwanMappingTests(unittest.TestCase):
-    def test_ready_registered_modem_maps_for_phosh(self):
+    def test_ready_registered_modem_maps_for_session_clients(self):
         state = wb.modem_manager_state(READY)
         self.assertTrue(state["Present"])
         self.assertEqual(state["SimPath"], wb.SIM_PATH)
@@ -143,7 +143,7 @@ class WwanBridgeSourceTests(unittest.TestCase):
         self.assertIn("wwan_bridge.py", dev)
         self.assertIn("bigos-wwan-bridge.service", dev)
         self.assertIn("org.freedesktop.ModemManager1.conf", dev)
-        docs = (ROOT / "docs/PHOSH.md").read_text()
+        docs = (ROOT / "docs/IMPLEMENTATION.md").read_text()
         self.assertIn("bigos-wwan-bridge", docs)
 
     def test_script_is_valid_python_and_shell(self):

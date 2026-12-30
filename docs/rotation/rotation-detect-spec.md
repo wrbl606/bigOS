@@ -1,4 +1,4 @@
-# Auto-rotation detection: spec for ztmetro/sensord/ztoscsf-sensord.c
+# Auto-rotation detection: spec for services/system/sensord/ztoscsf-sensord.c
 
 Decision logic lives in the sensor daemon. It streams the accelerometer only while the screen
 is on and rotation is on, runs the AOSP WindowOrientationListener algorithm with slightly
@@ -15,7 +15,7 @@ faster constants, and tells the shell one line per committed change.
 - On hub restart (REC_INIT_DONE) sensors are re-added; rotation filter state must reset too.
 - `screen off` (from zrnperfd) removes every sensor via sensors_apply(); nothing new is needed
   for sleep. Do NOT enable hub batching and do NOT send new hub commands (the hub asserts).
-- The daemon talks to the shell with shell(): non-blocking writes to /run/user/*/ztmetro.ctl
+- The daemon talks to the shell with shell(): non-blocking writes to /run/user/*/bigos-session.ctl
   (e.g. "brightness-auto N"). It keeps its toggles in /var/lib/ztoscsf-sensord/state.
 
 ## Frame

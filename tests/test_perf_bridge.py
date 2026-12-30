@@ -40,15 +40,15 @@ class PerfBridgeHelpersTests(unittest.TestCase):
             (root / "card2-DP-1" / "status").write_text("disconnected\n")
             self.assertIsNone(pb.screen_state(root))
 
-    def test_shell_selection_prefers_denial_and_matches_uid(self):
+    def test_shell_selection_matches_denial_and_uid(self):
         entries = [
-            (10, "phosh", 1000),
+            (10, "denial-session", 1000),
             (20, "deniald", 1000),
             (30, "deniald", 1001),
-            (40, "phoc", 1000),
+            (40, "other", 1000),
         ]
         self.assertEqual(pb.select_shell_pid(entries, 1000), 20)
-        self.assertEqual(pb.select_shell_pid(entries[:1], 1000), 10)
+        self.assertEqual(pb.select_shell_pid(entries[:1], 1000), 0)
         self.assertEqual(pb.select_shell_pid(entries[2:], 1000), 0)
 
     def test_focused_window_report(self):
@@ -119,7 +119,7 @@ class PerfBridgeReconcileTests(unittest.TestCase):
             proc = root / "proc"
             proc.mkdir()
             make_proc(proc, [
-                (10, "phosh", uid),
+                (10, "denial-session", uid),
                 (20, "deniald", uid),
                 (77, "zrnperfd", uid),
             ])
@@ -187,11 +187,11 @@ class PerfBridgeSourceTests(unittest.TestCase):
         dev = (ROOT / "scripts/dev/make-starlte-dev-image.sh").read_text()
         self.assertIn("perf_bridge.py", dev)
         self.assertIn("bigos-perf-bridge.service", dev)
-        docs = (ROOT / "docs/PHOSH.md").read_text()
+        docs = (ROOT / "docs/IMPLEMENTATION.md").read_text()
         self.assertIn("bigos-perf-bridge", docs)
 
     def test_zrnperfd_supports_base_floor_and_touch_hold(self):
-        source = (ROOT / "ztmetro/perfd/zrnperfd.c").read_text()
+        source = (ROOT / "services/system/perfd/zrnperfd.c").read_text()
         self.assertIn('strcmp(what, "base")', source)
         self.assertIn("shell_base_nominal", source)
         self.assertIn("boost_calm_since", source)

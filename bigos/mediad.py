@@ -2,7 +2,7 @@
 """bigos-mediad policy core: MPRIS ownership, lock-screen gating, noisy pause.
 
 The daemon itself runs as the trusted shell user (UID 1000) and relays
-metadata to the host-only ztMETRO socket.  This module keeps the security
+metadata to the host-only session socket.  This module keeps the security
 decisions pure so tests can exercise them without a session bus.
 """
 from __future__ import annotations
@@ -15,7 +15,8 @@ from typing import Any
 
 TRUSTED_MPRIS_PREFIX = "org.mpris.MediaPlayer2."
 # While locked only transport controls are exposed; Raise/OpenUri/Quit are blocked.
-LOCKED_ALLOWED = frozenset({"PlayPause", "Next", "Previous", "Seek"})
+# Play/Pause/Stop are needed because AVRCP sends those separately, not only PlayPause.
+LOCKED_ALLOWED = frozenset({"PlayPause", "Play", "Pause", "Stop", "Next", "Previous", "Seek"})
 LOCKED_BLOCKED = frozenset({"Raise", "OpenUri", "Quit", "Fullscreen", "SetPosition"})
 UNLOCKED_ALLOWED = frozenset({
     "PlayPause", "Play", "Pause", "Stop", "Next", "Previous", "Seek",
@@ -31,6 +32,48 @@ def validate_player_name(name: str) -> bool:
         return False
     suffix = name[len(TRUSTED_MPRIS_PREFIX):]
     return bool(suffix) and all(ch.isalnum() or ch in "._-" for ch in suffix)
+
+
+def avrcp_metadata_fields(metadata: dict[str, Any]) -> list[tuple[str, str, Any]]:
+    """MPRIS metadata fields BlueZ's AVRCP bridge accepts, with DBus signatures.
+
+    Only bounded text and numeric tags are exposed; artwork URLs and arbitrary
+    MPRIS keys never cross onto the system bus.
+    """
+    if not isinstance(metadata, dict):
+        return []
+    fields: list[tuple[str, str, Any]] = []
+    title = metadata.get("xesam:title")
+    if isinstance(title, str):
+        fields.append(("xesam:title", "s", title[:512]))
+    artist = metadata.get("xesam:artist")
+    if isinstance(artist, str):
+        artists = [artist]
+    elif isinstance(artist, (list, tuple)):
+        artists = [str(item) for item in artist if isinstance(item, (str, int, float))]
+    else:
+        artists = []
+    if artists:
+        fields.append(("xesam:artist", "as", [item[:256] for item in artists[:8]]))
+    album = metadata.get("xesam:album")
+    if isinstance(album, str):
+        fields.append(("xesam:album", "s", album[:512]))
+    genre = metadata.get("xesam:genre")
+    if isinstance(genre, str):
+        genres = [genre]
+    elif isinstance(genre, (list, tuple)):
+        genres = [str(item) for item in genre if isinstance(item, (str, int, float))]
+    else:
+        genres = []
+    if genres:
+        fields.append(("xesam:genre", "as", [item[:128] for item in genres[:8]]))
+    length = metadata.get("mpris:length")
+    if isinstance(length, (int, float)) and not isinstance(length, bool):
+        fields.append(("mpris:length", "x", int(length)))
+    track = metadata.get("xesam:trackNumber")
+    if isinstance(track, int) and not isinstance(track, bool):
+        fields.append(("xesam:trackNumber", "i", track))
+    return fields
 
 
 @dataclass
@@ -140,7 +183,7 @@ class MediaPolicy:
 
 
 class MediadIPC:
-    """Host-only UNIX socket server (line JSON protocol) for ztMETRO widgets."""
+    """Host-only UNIX socket server (line JSON protocol) for session widgets."""
 
     def __init__(self, path: str = DEFAULT_SOCKET, policy: MediaPolicy | None = None) -> None:
         self.path = path
@@ -164,7 +207,7 @@ class MediadIPC:
             os.umask(old)
 
     def handle_client(self, conn: socket.socket, uid: int, shell_uid: int) -> None:
-        # Host-only: only the shell user (ztMETRO) may connect.
+        # Host-only: only the shell user may connect.
         if uid != shell_uid:
             conn.sendall(b'{"error":"denied"}\n')
             return

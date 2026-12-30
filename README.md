@@ -3,10 +3,10 @@
 **Fork of ztOS** — a security-first minimal phone OS for the Galaxy S9 (starlte) with QEMU-first verification.
 What changed in each release: [CHANGELOG.md](CHANGELOG.md).
 
-ztOS is a phone operating system: the **ztMETRO** shell (Windows Phone 8.1's
-look and motion) on Arch Linux ARM and mainline Linux, with its own apps, an
-updater and an SDK for apps in Python and Qt. The ztMETRO Shell and its components are written in C, and accelerated with OpenGL. Currently its ported for a Samsung Galaxy
-S9 (starlte), and I am hoping to expand supports for more devices in the future :).
+bigOS is a security-first minimal phone operating system on Arch Linux ARM and
+mainline Linux. Its session shell is **Denial**, with signed sandboxed app
+bundles, an updater, and hardware/system services in `services/system/`.
+Currently it targets a Samsung Galaxy S9 (starlte) with QEMU-first verification.
 
 > This ROM is in Beta, The installer is not tested on real hardware, open a issue in this github repo if you have any issues with it
 
@@ -40,7 +40,7 @@ tree, and `scripts/split/split.py` cuts it into them.
 
 | Repository | What it holds |
 |---|---|
-| [ztos-core](https://github.com/Zerone-Laboratories/ztos-core) | ztMETRO, the apps, the SDK, Android support and the system files in the GSI |
+| [ztos-core](https://github.com/Zerone-Laboratories/ztos-core) | the shell, apps, SDK, Android support and the system files in the GSI |
 | [ztos-ial](https://github.com/Zerone-Laboratories/ztos-ial) | ztOSIAL: the interfaces, `ztos-iald`, the CLI, the C and Python clients, the porting guide (LGPL-2.1-or-later) |
 | [ztos-build](https://github.com/Zerone-Laboratories/ztos-build) | the installer and `ztos build --target gsi` |
 | [ztos-device-samsung-starlte](https://github.com/Zerone-Laboratories/ztos-device-samsung-starlte) | the Galaxy S9's device layer: kernel, firmware, drivers, ztOSIAL backends |
@@ -69,7 +69,7 @@ From a Galaxy S9 running ztOS (taken from the live display with `scripts/phone-g
 | `devices/` | device layers + pmOS/Nura-style hardware packaging: `samsung-starlte` (the S9: `kernel/`, `device-samsung-starlte/`, `boot/`) and `qemu-virt` |
 | `installer/` | `ztos`, the installer: builds ztOS and installs it in QEMU or on the phone |
 | `os/` | what makes the system bigOS/ztOS: package lists, identity, session, default tiles, fonts |
-| `ztmetro/` | the shell, its toolkit (ZrnMetroCore), Settings/Files/Camera/Sound and the system daemons (bundled Phone/Messaging/People/DevTest were dropped) |
+| `services/system/` | the bigOS system daemons and boot helpers (performance, passcode vault, sensors, modem, boot splash, pinpad) |
 | `kernel/`, `initramfs/`, `scripts/` | shared kernel helper/licence, the start-up program, build/flash/validation scripts (device kernel inputs live in `devices/<codename>/kernel/`) |
 | `audio/`, `modem/`, `sensors/`, `power/`, `leds/`, `haptics/`, `firmware/` | the phone's hardware support, as loadable kernel modules |
 | `rootfs/` | the phone's own system files (USB link, charger, fallbacks) |
@@ -79,7 +79,7 @@ From a Galaxy S9 running ztOS (taken from the live display with `scripts/phone-g
 
 ## Development shell (Nix)
 
-On Arch Linux, `nix develop` gives you the toolchain, the ztMETRO libraries,
+On Arch Linux, `nix develop` gives you the toolchain, Wayland/GTK libraries,
 QEMU, and the image tools without installing them with `pacman`:
 
 ```sh
@@ -111,7 +111,7 @@ builder.
 
 | Name | What it is |
 |---|---|
-| ztMETRO | the shell: Start, the app list, the action centre, the keyboard, the lock screen |
+| Denial | the only shell/compositor, with the lock screen, app launcher, notifications and keyboard |
 | ztOSCoreSensorFramework (`ztoscsf`) | starts and watches every piece of hardware support, and reports what fails; runs the sensor hub (`ztoscsf-sensorhub`) and the sensors (`ztoscsf-sensord`) |
 | ztOSCoreNetworking | the modem (`ztoscorenetworking-modem`), calls, messages and mobile data (`ztoscorenetworkingd`), and Wi-Fi joining (`ztoscorenetworking-wifi`) |
 | ztOSCirrusAudio (`ztoscirrusaudio`) | sound: the audio DSP and the Cirrus speaker amplifiers |
@@ -140,6 +140,7 @@ notes say what. **Broken**: tried, does not work. **Not started**: nothing yet.
 | Display | Colour tone | Works | OpenTone in ztoscsf-sensord: the hub's light sensor reports the room's colour temperature, and the screen's white follows it part of the way (5000–6500 K); Settings > display |
 | Input | Touchscreen | Works | S6SY761, multi-touch |
 | Input | Power and volume keys | Works | Screen off and on; volume steps with the on-screen indicator |
+| Input | Bixby key | Works | Play/pause while a player is active (also locked); otherwise brings up Music |
 | Input | Vibration | Works | Strength per kind of touch, set in Settings > haptics |
 | Input | Notification light | Works | Charging, charged, low battery (breathing), rapid boost (white blink) |
 | 3D | GPU | Works | Mali-G72 MC18 through Panfrost, OpenGL ES 3.1 |
@@ -150,6 +151,7 @@ notes say what. **Broken**: tried, does not work. **Not started**: nothing yet.
 | Network | Bluetooth | Works | Scanning and pairing tested |
 | Network | Mobile data (4G) | Works | Samsung IPC through ztOSCoreNetworking; access point set in Settings |
 | Network | USB networking to a computer | Works | 172.16.42.1 (the computer gets 172.16.42.2), plus a serial console |
+| Network | USB file transfer (MTP) | Partial | `bigos-mtpd` exposes `Downloads` and manifest-driven `Apps/<App>/<slot>` folders (e.g. `Apps/Music/music`); profiles are switched with `bigos-usb-mode set <rescue\|default\|mtp\|tether>` via `bigos-usbd`; host-protocol tests pass, awaiting an S9 hardware run |
 | Modem | SIM, registration, signal | Works | The modem runs exactly as stock does; EFS (IMEI, calibration) is never altered |
 | Modem | SMS | Partial | Sending works; receiving is written and untested with a real message |
 | Modem | Calls | Partial | Placing and answering connect; the call's sound is not routed, so nobody is heard |
@@ -159,13 +161,13 @@ notes say what. **Broken**: tried, does not work. **Not started**: nothing yet.
 | Sensors | Motion (accelerometer, gyroscope) | Partial | Readable in ZrnDevTest; nothing in the shell uses it yet |
 | Camera | Cameras | Not started | |
 | Location | GPS | Not started | |
-| Other | NFC, fingerprint, Bixby key | Not started | |
+| Other | NFC, fingerprint | Not started | |
 
 ### Software
 
 | Category | Feature | Status | Notes |
 |---|---|---|---|
-| Shell | ztMETRO: Start, tiles, app list, search, lock screen | Works | Windows Phone 8.1's look and motion, measured against reference video |
+| Shell | Denial: lock screen, app launcher, notifications, keyboard | Works | Flutter UI over the Denial compositor |
 | Shell | App switcher, action centre | Works | |
 | Shell | On-screen keyboard | Partial | Works; the new behaviour (it lies over the app and lifts it so the text box stays in sight, instead of resizing the app) is written and not yet seen working |
 | Shell | Notifications, media banner | Works | A freedesktop notification service, plus a push client (ntfy) |
@@ -174,7 +176,7 @@ notes say what. **Broken**: tried, does not work. **Not started**: nothing yet.
 | Apps | Settings | Works | Wi-Fi, mobile, haptics, quick actions, theme and more |
 | Apps | Phone, Messaging, People | Works | In the same style as Settings |
 | Apps | ZrnDevTest | Works | What the hardware reports |
-| Apps | Firefox, Chromium, terminal | Works | Ordinary Linux apps, shown by ztMETRO as windows |
+| Apps | Signed sandboxed bundles | Works | Launched with `bigos-app-launch`; unsandboxed entries are hidden |
 | System | Updates | Works | A daily check, a notification, and an Updates app (tested in the emulator) |
 | System | Installer (`installer/ztos`) | Partial | QEMU builds, installs and boots; the phone flow is implemented but not yet validated end to end on a fresh install |
 | SDK | ztOS SDK (apps in Python and Qt) | Works | Build, install, run, logs, uninstall from the app list; first start is slower than the native apps' |
@@ -297,8 +299,8 @@ Nothing here can leave the phone unbootable, and every layer has a way back:
    watchdog (30 s) and written `INFORM3 = recovery` into the PMU, so the reset
    comes up in TWRP, where `adb` works.
 3. **Nothing on USB at all** → the boot stage's deadman resets the phone 600 s
-   after boot unless `/run/zboot.hold` exists (the USB gadget unit creates it,
-   so a healthy boot disarms it).
+   after boot unless `/run/zboot.hold` exists (the `bigos-usbd` USB mode
+   manager creates it, so a healthy boot disarms it).
 4. **TWRP itself is gone** → Download mode (Volume Down + Bixby + Power) is in
    the bootloader and cannot be overwritten; `stock/` has everything to put
    back with heimdall.
@@ -379,7 +381,7 @@ is built into the kernel image, so nothing is loaded from the root filesystem.
 
 ### With a desktop: NetworkManager owns Wi-Fi
 
-Plasma's (and phosh's) Wi-Fi settings talk to NetworkManager, so with only
+Desktop Wi-Fi settings talk to NetworkManager, so with only
 `wpa_supplicant@wlp1s0` running the radio is connected but invisible in the UI.
 On the phone as it stands today Wi-Fi has been handed over:
 
@@ -393,7 +395,7 @@ A 64-hex PSK from the old `wpa_supplicant` file can be reused as
 `wifi-sec.psk`, so the password need not be typed again. `zboot-wifi` is the
 path for an image without a desktop.
 
-The default target is `graphical.target`; Denial is the default session with Phosh as fallback (see [docs/PHOSH.md](docs/PHOSH.md)). Two
+The default target is `graphical.target`; Denial is the session. Two
 things greetd needs for that, both set on the phone by hand (greetd is not part
 of the image build):
 
@@ -404,21 +406,19 @@ of the image build):
   restart runs `[initial_session]` (a `user` class session) again rather than
   `[default_session]` (a `greeter` class one).
 
-## Phosh session
+## Session and system services
 
-`ztmetro/` was the original wlroots 0.20 compositor and Metro shell. It is
-retired: images no longer build, install or start `ztmetro`/`ztmetro-session`.
-The directory now only carries the hardware and system services that still
-live there (`zrn-passcoded`, `zrnperfd`, sensors, modem, COR-U, splash, pinpad,
-keyring and the PAM bridge).
+The original wlroots 0.20 compositor and Metro shell are gone. Denial is the
+session; the remaining hardware and system services live in `services/system/`
+(`zrnperfd`, `zrn-passcoded`, sensors, modem, COR-U, splash, pinpad, keyring
+and the PAM bridge).
 
-The default session is Phosh 0.59 on Phoc, with Stevia as the OSK and the GNOME
-session daemons. The lock screen authenticates against the bigOS passcode
-vault through `pam_zrnpasscode.so`; first-boot provisioning and the dev seed
-PIN (`2137`) are unchanged. `zboot-session` prints the current greetd command
-and `zboot-session phosh` restarts cleanly into it. See
-[docs/PHOSH.md](docs/PHOSH.md) for the migration status and remaining service
-bridging work.
+The lock screen authenticates against the bigOS passcode vault through
+`pam_zrnpasscode.so`; first-boot provisioning and the dev seed PIN (`2137`)
+are unchanged. `zboot-session` prints the current greetd command and
+`zboot-session denial` restarts cleanly into Denial. See
+[docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) and
+[docs/DEV_LOOP.md](docs/DEV_LOOP.md) for the session and development loop.
 
 ## ztOS SDK
 
@@ -471,10 +471,6 @@ runtime-only and gone after a reboot:
 
 Not tried yet: `panfrost.transparent_hugepage=0` (needs a new boot image).
 
-Phosh bring-up: the earlier height-0 layer-shell failure does not reproduce
-with Arch Linux ARM `phoc 0.59.0-2`; Phosh boots and runs on the S9. See
-[docs/PHOSH.md](docs/PHOSH.md) for current status and follow-up work.
-
 ## Known issue: black spikes drawn by the panel
 
 Separate from the GPU faults above. Jagged black spikes appear near the status
@@ -513,5 +509,5 @@ The proxy is GET-only and refuses anything that is not an Arch Linux ARM mirror.
  
 ## License
 
-* **ztOS Userspace & Applications** (`ztmetro/`, `os/`, `sdk/`, installer, and system daemons): Licensed under the [GNU General Public License v3.0 or later](LICENSE) (**GPL-3.0-or-later**).
+* **ztOS Userspace & Applications** (`services/system/`, `bigos/`, `os/`, `sdk/`, installer, and system daemons): Licensed under the [GNU General Public License v3.0 or later](LICENSE) (**GPL-3.0-or-later**).
 * **Linux Kernel Drivers & Device Trees** (`power/`, `haptics/`, `third_party/`, kernel patches, and DTS files): Licensed under the [GNU General Public License v2.0 only](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html) (**GPL-2.0-only**), conforming to upstream Linux kernel licensing terms.

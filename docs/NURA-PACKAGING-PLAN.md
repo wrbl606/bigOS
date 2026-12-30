@@ -2,7 +2,7 @@
 
 Status: **proposal**, not applied yet. This plan covers the hardware/device and
 kernel packaging layer only. It does **not** replace bigOS's Arch Linux ARM
-rootfs, systemd services, glibc userspace, Denial/Phosh session or security
+rootfs, systemd services, glibc userspace, Denial session or security
 spine.
 
 Related documents: [`FORK_MAP.md`](FORK_MAP.md),
@@ -398,7 +398,7 @@ path.
   with `pmbootstrap` to build a plain postmarketOS/Nura console image for
   starlte using uniLoader/heimdall boot chain.
 - Measure what a future rootfs migration would need: musl rebuilds of
-  Denial/Flutter/Phosh, service/init differences, security spine gaps.
+  Denial/Flutter, service/init differences, security spine gaps.
 - Keep this as an opt-in matrix job; do not switch bigOS's Arch rootfs unless
   that separate decision is made.
 

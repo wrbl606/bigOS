@@ -14,7 +14,7 @@ install:*)
 trial:*)
 	previous_boot=${marker#trial:}
 	if [ "$previous_boot" != "$current_boot" ]; then
-		# Previous trial boot failed to reach ztMETRO and clear this marker.
+		# Previous trial boot failed to reach Denial and clear this marker.
 		:
 	else
 		exit 0

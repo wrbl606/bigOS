@@ -1,7 +1,7 @@
 #!/bin/sh
 # migrate-coru.sh: move the phone's running system from the watchdog's old
 # name to its new one (run as root on the phone, after the new files are
-# installed: ztmetro's coru/ztoscoru, coru/ztoscoru.service, coru/components,
+# installed: services/system/coru/ztoscoru, coru/ztoscoru.service, coru/components,
 # and the device overlay's units that name it, such as ztos-gnss.service).
 #
 #   ztoscsf (ztoscoresensorframework.service)  -> ztoscoru (ztoscoru.service)

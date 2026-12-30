@@ -58,7 +58,7 @@ def reboot_from_rescue() -> None:
 
 # --- QEMU ----------------------------------------------------------------------
 
-QEMU_SCREEN = (540, 1110)       # a phone's shape; ztMETRO draws it at 1.5 px a point
+QEMU_SCREEN = (540, 1110)       # a phone's shape; Denial draws it at 1.5 px a point
 EGL_HEADLESS = Path("/usr/lib/qemu/ui-egl-headless.so").exists()
 
 
@@ -66,7 +66,7 @@ def qemu_command(disk: Path, headless: bool = False, monitor: Path | None = None
     """The emulated phone: the "virt" machine, a virtio GPU, a pointer it takes
     as a finger, a keyboard, and the network (ssh to it on localhost:2222).
 
-    By default nothing of the host's graphics is used: ztMETRO draws with
+    By default nothing of the host's graphics is used: Denial draws with
     software OpenGL in the guest (slower, but it works on any computer). With
     gl=True the guest gets virgl, drawn by the host's GPU through QEMU's GTK
     window; some drivers (NVIDIA on laptops with two GPUs, in particular) make
@@ -105,7 +105,7 @@ def run_qemu(headless: bool = False, wait: bool = True, gl: bool = False) -> sub
     cmd = qemu_command(disk, headless, monitor, gl)
     say("starting the ztOS emulator" + (" (headless: vnc 127.0.0.1:5905)" if headless else ""))
     say("it boots slowly (the whole phone is emulated): the screen stays black for a few minutes, "
-        "then ztMETRO's Start appears")
+        "then the Denial session appears")
     say("the mouse is your finger: click to tap, drag to swipe; Escape is the phone's back")
     say("ssh into it: ssh -p 2222 <user>@localhost   (its console: build/ztos/qemu/console.log)")
     proc = subprocess.Popen(cmd)

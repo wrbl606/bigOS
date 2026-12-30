@@ -40,7 +40,7 @@ def key_values(path):
 class Display(generic.Display):
     """With its full table loaded (ztos-panel-bl, /run/ztos-panel-bl) the panel
     takes every level of it; without, only the AOR register, and the shell
-    dims the picture for the rest (ztmetro.c, BL_TABLE and BL_S9)."""
+    dims the picture for the rest (Denial's compositor quad dimming)."""
 
     def props(self):
         values = super().props()

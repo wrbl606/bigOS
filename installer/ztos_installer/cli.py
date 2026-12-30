@@ -68,7 +68,7 @@ def valid_timezone(name: str):
 
 def wizard(args) -> b.Settings:
     print(BANNER)
-    print("This installs bigOS: a security-first minimal phone OS with the ztMETRO shell.\n")
+    print("This installs bigOS: a security-first minimal phone OS with the Denial shell.\n")
     if args.target == "gsi":
         sys.exit("the GSI is built, not installed: ztos build --target gsi")
     if args.target:
@@ -196,11 +196,6 @@ def cmd_emulator(args):
     t.run_qemu(headless=args.headless, gl=args.gl)
 
 
-def cmd_screenshots(args):
-    from . import screenshots
-    screenshots.take(Path(args.out), keep=args.keep)
-
-
 def cmd_guide(args):
     print(t.PHONE_GUIDE)
 
@@ -262,10 +257,6 @@ def main(argv=None):
     p.add_argument("--gl", action="store_true", help="draw with the computer's GPU (virgl): faster, but some "
                    "drivers crash QEMU with EGL_BAD_ACCESS")
     p.set_defaults(func=cmd_emulator)
-    p = sub.add_parser("screenshots", help="boot the emulator and take screenshots of ztOS")
-    p.add_argument("--out", default=str(b.ROOT / "docs" / "screenshots"))
-    p.add_argument("--keep", action="store_true", help="leave the emulator running afterwards")
-    p.set_defaults(func=cmd_screenshots)
     sub.add_parser("guide", help="installing on the phone, step by step").set_defaults(func=cmd_guide)
     sub.add_parser("doctor", help="is this computer ready?").set_defaults(func=cmd_doctor)
 

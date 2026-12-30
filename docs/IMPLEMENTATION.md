@@ -27,7 +27,7 @@
   disabled + masked (`/etc/systemd/system/sshd.service -> /dev/null`) in prod.
 - `bigos-firstboot.service` orders before `greetd.service` and completes only
   after the passcode vault is set via `zrn-passcode` (stdin only), writing
-  `/var/lib/bigos/provisioned`. Phosh's lockscreen authenticates against the
+  `/var/lib/bigos/provisioned`. Denial's lockscreen authenticates against the
   passcode vault through `pam_zrnpasscode` and starts locked.
 - Polkit rules are action-specific and shell-user scoped; no wheel bypass.
 - `initramfs/init` defaults to `prod`; USB NCM/ACM and unauthenticated telnet
@@ -54,7 +54,9 @@
   modules and handle syscalls.
 - Per-sandbox `xdg-dbus-proxy --filter` is generated only from symbolic
   capabilities; systemd1, NetworkManager, PermissionStore and PolicyKit are
-  never granted.
+  never granted. The per-user session bus rejects app UIDs, so the filtered
+  proxy runs as the shell user in `bigos-dbus-proxy@<app>.service` and systemd
+  binds only its socket into the app's private runtime directory.
 - `ztos-iald` enforces peer identity via D-Bus credentials and
   `/proc/<pid>/cgroup` app-unit tagging, and only allows declared
   `ial.<Interface>.read/write` capabilities (default deny for app UIDs).
@@ -63,32 +65,40 @@
   `org.freedesktop.portal.Documents.RevokePermissions(ays)` directly for live
   revocation.
 - Wayland security-context tagging is documented in `bigos/sandbox.py`
-  (`BIGOS_SECURITY_CONTEXT=bigos-app:<id>`); the retired ztMETRO tree carried
-  the original hook notes, and Phoc needs an equivalent patch/proxy if global
-  filtering is required.
+  (`BIGOS_SECURITY_CONTEXT=bigos-app:<id>`); Denial is the only compositor.
 
 ## Phase 3 — Media & Flutter (Level 1)
-- `bigos-mediad` runs as the trusted shell user, exposes a host-only
-  `/run/bigos/mediad.sock`, tracks MPRIS players with exact-name ownership,
-  allows only `PlayPause/Next/Previous/Seek` while locked (blocks
-  `Raise`/`OpenUri`/`Quit`), auto-pauses on BT disconnect/default-sink loss,
-  and strips raw `mpris:artUrl` from widget metadata.
+- `bigos-mediad` (`services/mediad`, Rust `zbus`/Tokio; Python reference
+  fallback in `bigos/mediad*.py`) runs as the trusted shell user, exposes a
+  host-only `/run/bigos/mediad.sock`, tracks MPRIS players with exact-name
+  ownership, allows `PlayPause/Play/Pause/Stop/Next/Previous/Seek` while locked
+  (blocks `Raise`/`OpenUri`/`Quit`/`SetPosition`), auto-pauses on BT
+  disconnect/default-sink loss, and strips raw `mpris:artUrl` from widget
+  metadata. Lock state comes from logind's session `LockedHint` with the
+  `bigos-locked` marker as fallback; hardware volume keys adjust the default
+  sink while locked without grabbing evdev, and the starlte Bixby key
+  (`KEY_CAMERA`) toggles PlayPause for an active player or launches the signed
+  Music app when nothing is active.
 - Artwork helper validates local paths against allowed roots, size/magic
   limits and sends a sealed memfd (never a raw path to compositor/widgets).
 - Headless worker (`bigos/worker.py`) owns queue/playback state in a
   dedicated UID sandbox and exposes a private socket so UI teardown/screen
   blank does not stop audio.
-- WirePlumber config sets `bluez5.dummy-avrcp-player = true` (no BlueZ
+- WirePlumber config sets `bluez5.dummy-avrcp-player = false` (no BlueZ
   mpris-proxy), masks `bluetooth-mpris-proxy.service`, and reserves
-  `Communication`/`Alarm` media roles for trusted daemons.
+  `Communication`/`Alarm` media roles for trusted daemons. `bigos-mediad`
+  exports an MPRIS Player on the system bus and registers it with each BlueZ
+  adapter (`org.bluez.Media1.RegisterPlayer`) for AVRCP control.
 - Flutter integration uses the official Flutter Linux GTK embedder over
   Wayland (no `flutter-pi` / `flutter-embedded-linux`); the UI process is
   separate from the headless worker.
-- Denial is the default session (`docs/PHOSH.md`, `prebuilts/denial`,
-  `bigos-denial-session`) with Phosh on Phoc remaining as fallback
-  (`os/packages/phosh`, `bigos-phosh-session`); ztMETRO shell and Metro-only
-  apps are cut from images. Lock screen PAM authentication uses
-  `pam_zrnpasscode.so` against the zrn-passcoded vault.
+- Denial is the only session (`prebuilts/denial`, `bigos-denial-session`);
+  the old Metro shell and its apps are removed. Lock screen PAM
+  authentication uses `pam_zrnpasscode.so` against the zrn-passcoded vault.
+- Hardware/system services were migrated from the retired shell tree into
+  `services/system/` and are built by the image installer. `bigos-perf-bridge`
+  forwards screen, shell and focus state to `zrnperfd`; `bigos-wwan-bridge`
+  exposes the modem status file over ModemManager1 D-Bus for session clients.
 
 ## Track B — Device generalization (starlte)
 - `devices/samsung-starlte/device.toml` encodes display modes
@@ -155,12 +165,11 @@ scripts/validate-device.sh qemu-virt
   `pipewire 1:1.6.12-1`, `wlroots0.20 0.20.3-2`, `bubblewrap 0.13.1-1`.
 - Image gates passed: locked root (`!` in `/etc/shadow`), zero default
   accounts, shell user UID 1000 without sudo/wheel/docker, disabled/masked
-  sshd, no dev rescue scripts, and the `ztos-askpass` system helper allowed
-  while `psh.py`/`ssh-pw.py` are rejected in prod.
+  sshd, no dev rescue scripts, and the dev-only `psh.py`/`ssh-pw.py` helpers
+  rejected in prod.
 - Build fixes applied while bringing the build up:
   - Arch package name for libcryptsetup is `cryptsetup`.
   - Overlay/device-layer copies normalize ownership so root-run container
     builds do not leak the checkout UID into `/etc` or `/vendor`.
   - Floor version comparison handles Arch epochs (`1:1.6.12-1`).
-  - Prod rootfs gate distinguishes the system GUI `ztos-askpass` helper from
-    the removed dev-only SDK/password helpers.
+  - Prod rootfs gate rejects the removed dev-only SDK/password helpers.

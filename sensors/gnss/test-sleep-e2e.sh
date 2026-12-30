@@ -18,7 +18,7 @@
 # ONCE_ARGS go to every `zrn-sleepd once` (a bench on a busy chat:
 # ONCE_ARGS="--ignore-inhibit timed-push").
 H=${OUT:-/home/zerone/team-test}; R=$H/e2e.out; G=$(dirname "$(readlink -f "$0")")
-CTL=/run/user/1000/ztmetro.ctl; SCTL=/run/ztoscsf-sensord.ctl
+CTL=/run/user/1000/bigos-session.ctl; SCTL=/run/ztoscsf-sensord.ctl
 INH=/run/zrn-sleepd/inhibit
 PHASES=${PHASES:-A B C D E F}	# G (13 min) on request
 log() { echo "$(date +%T.%3N) $*" >> $R; }
@@ -79,7 +79,7 @@ sensors_check() {	# sensors_check TAG: screen on, light and motion stream after 
 	a1=$(cat /run/ztoscsf-sensors/accel 2>/dev/null); p1=$(stat -c %Y /run/ztoscsf-sensors/prox 2>/dev/null)
 	sleep 1.5
 	a2=$(cat /run/ztoscsf-sensors/accel 2>/dev/null)
-	log "[$tag] sensors: screen=$(grep screen= /run/ztoscsf-sensors/status) backlight $bl0->$bl1 shell=$(cat /run/user/1000/ztmetro.brightness) accel '$a1' then '$a2' (mtime age $(( $(date +%s) - $(stat -c %Y /run/ztoscsf-sensors/accel 2>/dev/null || echo 0) ))s) prox mtime age $(( $(date +%s) - ${p1:-0} ))s light='$(cat /run/ztoscsf-sensors/light)' light age $(( $(date +%s) - $(stat -c %Y /run/ztoscsf-sensors/light) ))s sensord_journal: $(journalctl -u ztoscsf-sensord --since "@$((WAKE_WALL - 5))" --no-pager -o cat | tail -3 | tr '\n' '|')"
+	log "[$tag] sensors: screen=$(grep screen= /run/ztoscsf-sensors/status) backlight $bl0->$bl1 shell=$(cat /run/user/1000/denial.brightness) accel '$a1' then '$a2' (mtime age $(( $(date +%s) - $(stat -c %Y /run/ztoscsf-sensors/accel 2>/dev/null || echo 0) ))s) prox mtime age $(( $(date +%s) - ${p1:-0} ))s light='$(cat /run/ztoscsf-sensors/light)' light age $(( $(date +%s) - $(stat -c %Y /run/ztoscsf-sensors/light) ))s sensord_journal: $(journalctl -u ztoscsf-sensord --since "@$((WAKE_WALL - 5))" --no-pager -o cat | tail -3 | tr '\n' '|')"
 }
 
 mkdir -p $H; R=$H/e2e-${PHASES// /}.out; : > $R; rm -f $H/done

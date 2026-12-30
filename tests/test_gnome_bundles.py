@@ -49,8 +49,9 @@ class GnomeBundlePilotTests(unittest.TestCase):
         for line in ('"/etc/machine-id"', '"/etc/passwd"', '"/etc/group"',
                      '"/etc/nsswitch.conf"'):
             self.assertIn(line, sandbox)
-        wrapper = (ROOT / "rootfs/overlay/usr/local/bin/bigos-phosh-session").read_text()
-        self.assertIn('chmod 0777 "$runtime/wayland-0"', wrapper)
+        wrapper = (ROOT / "rootfs/overlay/usr/local/bin/bigos-denial-session").read_text()
+        self.assertIn('chmod 0777 "$s"', wrapper)
+        self.assertIn("wayland-0", wrapper)
 
     def test_builder_script_maps_all_pilot_apps(self):
         script = ROOT / "scripts/dev/build-gnome-bundles.sh"

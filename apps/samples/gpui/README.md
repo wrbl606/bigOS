@@ -7,7 +7,7 @@ winit-style platform backend and the wgpu renderer.
 - Uses `gpui`/`gpui_platform` 0.3 with `default-features = false` and the
   `wayland` feature (no X11 dependency on the target).
 - The window requests server-side decorations and passes
-  `app_id = "com.bigos.sample.gpui"` so ztMETRO can identify it.
+  `app_id = "com.bigos.sample.gpui"` so Denial can identify it.
 - UI is built from GPUI's flexbox/Tailwind-like `div` styling; buttons use
   `on_click(cx.listener(...))`, notes use `overflow_y_scroll`, and a background
   loop updates the shimmer at ~60 Hz.
@@ -42,7 +42,7 @@ WGPU_BACKEND=gl BIGOS_SAMPLE_FPS=1 ./apps/samples/gpui/target/release/bigos-samp
 `sample-fps framework=gpui ...`. On the S9, watch for PanVK/Vulkan failures,
 Mailbox present-mode behavior and wgpu fallback warnings. The sample was
 smoke-tested under Weston with `WGPU_BACKEND=gl`; GPUI requires the compositor
-to expose a `wl_seat` (ztMETRO does; bare headless Weston does not). A crash
+to expose a `wl_seat` (Denial does; bare headless Weston does not). A crash
 at startup or a black surface is a result to record, not something to hide.
 
 ## Notes

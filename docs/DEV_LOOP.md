@@ -151,37 +151,26 @@ at `/home/bigos/flutter`, signs on the host with `build/dev/app_ed25519`, deploy
 `bigos-updated`, and installs `com.bigos.updates` with `bigos-appctl`. See
 `docs/UPDATER.md` for the update channel and daemon protocol.
 
-### Rebuild and install the shell/apps natively on the phone
+### Rebuild and install the system services natively on the phone
 
 No image rebuild is needed; the phone has the aarch64 toolchain and headers:
 
 ```sh
-./scripts/dev/phone-push-ztmetro.sh
-```
-
-This tars `ztmetro/` into `$HOME/bigos-dev/ztmetro` on the phone, runs
-`make -j"$(nproc)"`, installs with `sudo -n make install`, and restarts
-`greetd`. Restarting `greetd` ends the current shell session and starts a new
-one; wait a few seconds before querying user units. Use `--no-restart` when
-only a helper binary is being replaced.
-
-For a single binary, avoid a full rebuild/install cycle:
-
-```sh
-tar cf - -C ztmetro --exclude=ref . | ./scripts/dev/phone-ssh.sh '
+tar cf - -C services/system --exclude=ref . | ./scripts/dev/phone-ssh.sh '
 set -e
-D=$HOME/bigos-dev/ztmetro
+D=$HOME/bigos-dev/services
 mkdir -p "$D"
 tar xf - -C "$D"
 cd "$D"
-make -j"$(nproc)" devices/ztdevices
-sudo -n install -m755 devices/ztdevices /usr/local/bin/ztdevices
+make -j"$(nproc)" perfd/zrnperfd
+sudo -n install -m755 perfd/zrnperfd /usr/local/sbin/zrnperfd
+sudo -n systemctl restart zrnperfd
 '
 ```
 
-The shell, apps and helpers live under `/usr/local/bin` (for example
-`ztmetro`, `ztsettings`, `ztdevices`). `make install` also installs units and
-data; use it when those change.
+Dependent headers (`background-apps.h`, `ztos-user.h`) live beside the
+service directories in `services/system/`. The installed units and helpers
+live under `/usr/local/bin`, `/usr/local/sbin`, and `/etc/systemd/system`.
 
 ### Patch configs/files on the live phone
 
@@ -272,7 +261,7 @@ done
 
 Flashlight hardware path: `/sys/class/leds/white:torch/brightness` (module
 `zrn-flash`, loaded by `/etc/modules-load.d/zrn-flash.conf`). Writing `1`
-turns the LED on and `0` off; `ztmetro`'s quick-action checks `access(...,
+turns the LED on and `0` off; Denial's quick action checks `access(...,
 W_OK)`, and both `admin` and `bigos` are in `video` and can write it. If the
 quick action is disabled, first check `systemctl is-active
 systemd-modules-load` / whether `zrn_flash` is loaded and whether the hwguard
@@ -306,11 +295,11 @@ Devices check accepts either. `zrn-cpuidle` logging “not enabled until
 ./scripts/dev/phone-ssh.sh --root 'journalctl -b -u pipewire -u wireplumber --no-pager | tail -60'
 ```
 
-For scripted UI interaction, `ztmetro` listens on `/run/user/1000/ztmetro.ctl`
-(commands such as `screen on`, `tap x y`, `down/move/up`, `launch`; see
-`scripts/dev/swipemeasure.sh` and `scripts/dev/rec3.sh`). For visual changes,
-confirm with the user or capture screenshots into `build/shots/`. Never assume
-a UI change is verified just because the process is active.
+For scripted UI interaction, use Denial's control socket
+`/run/user/1000/denial/control.sock` via `denialctl` (status, outputs,
+windows, ui). For visual changes, confirm with the user or capture screenshots
+into `build/shots/`. Never assume a UI change is verified just because the
+process is active.
 
 ## Entering TWRP and flashing images
 

@@ -40,7 +40,7 @@ The pieces, bottom up:
 | `zrn-bbd.ko` | Broadcom's GPL transport (`bbd`, `bcm_gps_spi`) from the vendor kernel, with a board file in place of the device tree and Samsung's SSP driver | `sensors/driver/`, installed in `/lib/modules/7.1.0-zboot/extra` |
 | `lhd` | Broadcom's closed daemon, run unchanged from the phone's VENDOR partition inside `/run/android` (`zrn-android-root`) | `zrn-sensorhub.service` |
 | `/dev/zrn_ssp` | the hub's SSP packets, each behind a 2-byte length; a write is one packet to the hub | `zrn_bbd_board.c` |
-| `zrnsensord` | speaks SSP, publishes readings, does auto brightness | `ztmetro/sensord/`, `zrnsensord.service` |
+| `ztoscsf-sensord` | speaks SSP, publishes readings, does auto brightness | `services/system/sensord/`, `ztoscsf-sensord.service` |
 | `zrn-ssp.py` | the same protocol as a bench tool: `info`, `watch light:200 accel`, `raw` (stop zrnsensord first, the device has one reader) | `sensors/` |
 
 `zrn-sensorhub` loads the driver behind the same kind of mark as the sound
@@ -141,7 +141,7 @@ ztoscsf owns the two recovery attempts and stops both units when those fail.
 without touching hardware. The helper, unit, and CSF binary are now deployed. A live failed startup stopped
 lhd after 30 seconds and left zero automatic restarts; no lhd survived. The
 CSF exhaustion test also verifies stop ordering with mocked hardware commands.
-Details and evidence are in `ztmetro/csf/POLISH.md` and `~/swarm/polish-report.md`.
+Details and evidence are in `services/system/coru/POLISH.md` and `~/swarm/polish-report.md`.
 
 - Auto rotation from the accelerometer, proximity for calls, the compass.
 - GNSS: the same chip and daemon, `gpsd` from VENDOR on top of lhd.
@@ -193,4 +193,4 @@ source while its IRQ is wake-enabled, as stock's EINT wake mask does, and refuse
 host_req is high (power/suspend/README.md, round 2). GNSS still holds sleep off with
 `timed-gnss`: it does not live through a sleep.
 
-Host test: `ztmetro/sensord/test-sensord-queue.py` (the hub on a pty; no hardware).
+Host test: `services/system/sensord/test-sensord-queue.py` (the hub on a pty; no hardware).

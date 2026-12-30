@@ -6,7 +6,7 @@
 # 30 Oct 2026: plain 0 asserts (2 runs); accel, prox, both: an assert and a
 # hub crash every time (8 of 8), Arg2=5, also with the sensor's delay in the
 # REMOVE payload. The hub recovers by itself (ztoscsf power retry).
-H=${OUT:-/home/zerone/team-test}; mkdir -p $H; R=$H/iso.out; CTL=/run/user/1000/ztmetro.ctl; SCTL=/run/ztoscsf-sensord.ctl
+H=${OUT:-/home/zerone/team-test}; mkdir -p $H; R=$H/iso.out; CTL=/run/user/1000/bigos-session.ctl; SCTL=/run/ztoscsf-sensord.ctl
 log() { echo "$(date +%T.%3N) $*" >> $R; }
 shell() { timeout 3 sh -c "echo \"$1\" > $CTL"; }
 sctl() { timeout 3 sh -c "echo \"$1\" > $SCTL"; }

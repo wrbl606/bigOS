@@ -1,0 +1,30 @@
+namespace coru.perf
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let model = bigos.coru.model.CoruModuleModel { variant: bigos.coru.model.Variant.Sound }
+    let s = bigos.coru.model.initial()
+    let sum: u64 = 0u64
+    let n: u64 = 50_000_000u64
+    let t0 = std.perf.now_ns()
+    for i in 0..n {
+        let act = bigos.coru.model.action_from_code(i)
+        if verify.Model.step(model, s, act) is .Some(next) {
+            s = next
+        }
+        sum = sum + s.mark + (if s.loaded { 1u64 } else { 0u64 }) + (if s.phase is .Loading { 2u64 } else { 0u64 })
+    }
+    let t1 = std.perf.now_ns()
+    std.sys.Stdio.eprintln("model blood ns=${t1 - t0} sum=${sum}")
+
+    let text = "module|zrn_led|zrn-led|Notification light\nmodule|zrn_haptic|zrn-haptic|Vibration motor\nmodule|zrn_hotplug|zrn-hotplug|Core power\nunit|ztoscirrusaudio.service||ztOSCirrusAudio\nunit|ztoscsf-sensorhub.service||ztOSCoreSensorFramework: sensor hub\nunit|ztoscsf-sensord.service||ztOSCoreSensorFramework: sensors\nunit|ztoscorenetworking-modem.service||ztOSCoreNetworking: modem\nunit|ztoscorenetworking.service||ztOSCoreNetworking: calls, messages, data\nunit|zrnperfd.service||Performance\nsession|deniald||Denial\n";
+    let psum: u64 = 0u64
+    let pn: u64 = 100_000u64
+    let t2 = std.perf.now_ns()
+    for _ in 0..pn {
+        let parts = bigos.coru.model.parse_components(text)
+        psum = psum + parts.len()
+    }
+    let t3 = std.perf.now_ns()
+    std.sys.Stdio.eprintln("parse blood ns=${t3 - t2} sum=${psum}")
+    0u8
+}

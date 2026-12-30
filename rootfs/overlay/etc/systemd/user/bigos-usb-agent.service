@@ -1,0 +1,21 @@
+[Unit]
+Description=bigOS USB mode notification prompt
+After=pipewire.service
+Wants=pipewire.service
+
+[Service]
+Type=simple
+Environment=PYTHONPATH=/usr/local/lib
+ExecStart=/usr/local/bin/bigos-usb-agent
+Restart=on-failure
+RestartSec=2
+# Trusted session helper: runs as the shell user, never root.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target

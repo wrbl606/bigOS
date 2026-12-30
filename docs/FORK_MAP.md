@@ -13,8 +13,9 @@ preserved: `LICENSE` (GPL-3.0) for core/build, `ial/LICENSE`
   never hardcoded into core.
 - `devices/qemu-virt/` and `devices/samsung-starlte/` — Track A/B device
   layers, now with `device.toml` slots (Section 6 contract).
-- `ztmetro/` — single-file wlroots 0.20 compositor kept temporarily for the
-  S9 display/OLED quirks; its bundled apps were pruned below.
+- `services/system/` — hardware and session daemons retained from the retired
+  shell tree (`zrnperfd`, `zrn-passcoded`, keyring, sensors, modem, COR-U,
+  splash, pinpad and the PAM bridge); built into bigOS images by the installer.
 - `os/overlay/`, `rootfs/overlay/` — system services and runtime helpers.
 
 ## Refactor & harden
@@ -60,10 +61,13 @@ preserved: `LICENSE` (GPL-3.0) for core/build, `ial/LICENSE`
 ## Delete / drop
 - `android/atl/`, `android/waydroid/`, `android/push/` and
   `prebuilts/ztOSAndroidRuntimeV1/` — Waydroid/ATL/push bloat dropped.
-- `ztmetro/store/`, `ztmetro/phone/`, `ztmetro/messages/`,
-  `ztmetro/contacts/`, `ztmetro/devtest/`, `ztmetro/whatsapp/` — bundled
-  ZrnMetroCore apps and pacman-coupled App Store dropped; Level 3 will use
-  typed D-Bus daemons.
+- The old single-file wlroots 0.20 Metro shell, toolkit, bundled apps and
+  App Store were retired; only the useful backend daemons moved to
+  `services/system/`.
+- The alternate Wayland shell fallback (its submodule, package list,
+  documentation, session wrapper, PAM service, device config and profiling
+  scripts) was dropped; Denial is the only shell and GNOME app asset packages
+  live in `os/packages/gnome-apps`.
 - `os/overlay/etc/polkit-1/rules.d/50-ztos-update.rules`,
   `50-ztstore.rules`, `rootfs/overlay/etc/polkit-1/rules.d/50-ztos-devices.rules`
   — broad/wheel rules replaced by scoped templates.

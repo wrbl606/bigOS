@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Wayland security-context-v1 policy for sandboxed applications.
 
-ztMETRO will associate each sandboxed app Wayland connection with a
+Denial associates each sandboxed app Wayland connection with a
 wp_security_context_v1 tagged ``bigos-app:<app_id>``.  Globals that enable
 screen capture, virtual input, or host-only layer surfaces are withheld from
 untrusted contexts; only the trusted host compositor session may bind them.
@@ -41,7 +41,7 @@ def is_sandboxed(tag: str | None) -> bool:
 def global_allowed(tag: str | None, name: str) -> bool:
     """Decide whether a Wayland global may be exposed to this security context."""
     if not is_sandboxed(tag):
-        # Host/trusted compositor clients (ztMETRO, bigos-mediad, shell host)
+        # Host/trusted compositor clients (Denial, bigos-mediad, shell host)
         # may use layer-shell and capture/diagnostics as before.
         return True
     if name in STRIPPED_GLOBALS:

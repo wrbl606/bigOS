@@ -1,6 +1,6 @@
 # common helpers for the round-2 end-to-end bench (root, on the phone)
 H=/home/zerone/team-r2-e2e; P=/sys/module/zrn_sleep_init/parameters; B=/sys/class/sec/sensorhub
-CTL=/run/user/1000/ztmetro.ctl; SCTL=/run/ztoscsf-sensord.ctl; INH=/run/zrn-sleepd/inhibit
+CTL=/run/user/1000/bigos-session.ctl; SCTL=/run/ztoscsf-sensord.ctl; INH=/run/zrn-sleepd/inhibit
 bt() { awk '{print $1}' /proc/uptime; }
 d() { awk -v a="$1" -v b="$2" 'BEGIN{printf "%.1f", a - b}'; }
 shell() { timeout 3 sh -c "echo \"$1\" > $CTL" 2>/dev/null; }

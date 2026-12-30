@@ -28,22 +28,17 @@ modules.order
 __pycache__/
 *.pyc
 
-# ztMETRO binaries (built by its Makefile)
-ztmetro/ztmetro
-ztmetro/xdg-shell-protocol.h
-ztmetro/apps/ztapps
-ztmetro/settings/ztsettings
-ztmetro/devtest/zrndevtest
-ztmetro/perfd/zrnperfd
-ztmetro/sensord/ztoscsf-sensord
-ztmetro/modemd/ztoscorenetworkingd
-ztmetro/csf/ztoscsf
-ztmetro/notifyd/ztnotifyd
-ztmetro/phone/ztphone
-ztmetro/messages/ztmessages
-ztmetro/contacts/ztcontacts
-ztmetro/core/*-protocol.c
-ztmetro/core/*-client-protocol.h
+# bigOS system service binaries (built by services/system/Makefile)
+services/system/perfd/zrnperfd
+services/system/passcoded/zrn-passcoded
+services/system/passcoded/zrn-passcode
+services/system/passcoded/pam_zrnpasscode.so
+services/system/keyring/zrn-keyring
+services/system/sensord/ztoscsf-sensord
+services/system/modemd/ztoscorenetworkingd
+services/system/coru/ztoscoru
+services/system/splash/ztos-splash
+services/system/pinpad/ztos-pinpad
 
 # SDK native renderer artifacts, rebuilt for each target
 sdk/native/prebuilt/*
@@ -51,10 +46,6 @@ sdk/native/prebuilt/*
 # workflow) cannot build it, being on x86-64; the SDK refuses it when its
 # .sha256 no longer matches renderer.c, so rebuild it then (make -C sdk/native on the phone)
 !sdk/native/prebuilt/aarch64/
-ztmetro/auth/ztos-polkit-agent
-ztmetro/sounds/ztos-sounds
-ztmetro/devices/ztdevices
-ztmetro/browser/superscan
 
 # Windows Phone UI sounds (from the OS Sound Kit): Microsoft's audio, not ours to
 # redistribute; copied onto the phone locally, kept out of the public repository
@@ -67,10 +58,6 @@ os/overlay/usr/local/share/sounds/ztos/phone/
 # chats, contacts and phone numbers, so they stay on the machine that took them
 android/waydroid/results/
 **/evidence/
-ztmetro/evidence-*.png
-ztmetro/browser/scroll-rubber-band.png
-ztmetro/settings/*-check.png
-ztmetro/settings/ztsettings-check
 
 # makepkg's downloads and work folders (PKGBUILD fetches them again)
 android/atl/packages/*/src/
@@ -78,7 +65,4 @@ android/atl/packages/*/pkg/
 android/atl/packages/*/*.tar.gz
 android/atl/packages/android_translation_layer/apksig-8.9.1.jar
 android/atl/packages/art_standalone/r8-*.jar
-ztmetro/files/ztfiles
-ztmetro/sound/ztsound
 score/tools/scoremm
-ztmetro/osial/ztosial

@@ -1,7 +1,7 @@
 [Unit]
-Description=Reset filesystem recovery count after ztMETRO starts
-After=greetd.service zboot-usb-gadget.service
-Wants=zboot-usb-gadget.service
+Description=Reset filesystem recovery count after Denial starts
+After=greetd.service bigos-usbd.service
+Wants=bigos-usbd.service
 IgnoreOnIsolate=yes
 
 [Service]

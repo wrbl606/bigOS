@@ -1,5 +1,0 @@
-# bigOS Start: size | colour | label | icon | command
-medium | accent | Settings | gear | ztsettings
-medium | accent | Terminal | terminal | gnome-terminal
-medium | accent | Music | music | ztzroovmusic
-medium | accent | Files | folder | ztfiles

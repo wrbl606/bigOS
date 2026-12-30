@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Shipping paths that end up in images or drive the build. Documentation and
 # the test fixtures are intentionally excluded so prose can discuss history.
 SCAN_PREFIXES = (
-    "installer/", "rootfs/", "os/overlay/", "bigos/", "ial/", "ztmetro/",
+    "installer/", "rootfs/", "os/overlay/", "bigos/", "ial/", "services/system/",
     "devices/", "packaging/", ".github/workflows/", "initramfs/",
 )
 SCAN_EXACT = {
@@ -74,8 +74,6 @@ def shipping_files(root: Path) -> list[Path]:
             if path.read_bytes()[:4] == b"\x7fELF":
                 continue
         except OSError:
-            continue
-        if rel.startswith(("ztmetro/desktop/",)):
             continue
         if rel in {
             "bigos/accounts.py", "bigos/firstboot.py",

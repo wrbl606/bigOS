@@ -1,7 +1,7 @@
 #!/bin/sh
 # migrate-names.sh: move the phone's running system to ztOS's component names
 # (run as root on the phone, after the renamed builds are installed:
-# ztmetro's `make install` and the rootfs overlay).
+# services/system's `make install-system` and the rootfs overlay).
 #
 #   zrn-audio        -> ztoscirrusaudio              (ztOSCirrusAudio)
 #   zrn-sensorhub    -> ztoscsf-sensorhub            (ztOSCoreSensorFramework)

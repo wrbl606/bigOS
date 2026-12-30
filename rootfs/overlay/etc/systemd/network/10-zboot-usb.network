@@ -1,4 +1,4 @@
-# The USB gadget's network side, matched by the address zboot-usb-gadget gives it.
+# The USB gadget's network side, matched by the address bigos-usbd gives it.
 [Match]
 MACAddress=02:5a:42:00:00:01
 

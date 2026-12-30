@@ -124,13 +124,13 @@ below. Nothing is written to EFS.
 
 ## The shell's side (2026-10-12)
 
-`ztmetro/modemd/zrn-modemd.c` (root, `zrn-modemd.service`, after
+`services/system/modemd/ztoscorenetworkingd.c` (root, `ztoscorenetworking.service`, after
 `zrn-modem.service` which runs cbd; both enabled at boot) owns the AT port,
 keeps `umts_ipc0`/`umts_rfs0` open, and writes `/run/zrn-modem/status`
 (sim, operator, bars 0..5, registered, tech, airplane, data, wifi_bars),
 poking the shell's control pipe ("modem") on any change. It takes
 `airplane on|off`, `data on|off` and `sms NUMBER TEXT` on
-`/run/zrn-modem.ctl`. ztMETRO draws the bars, the data type beside them and
+`/run/zrn-modem.ctl`. The session UI draws the bars, the data type beside them and
 the operator's name from that file.
 
 Mobile data works (2026-10-12): 4G, about 300 KB/s on a first try, `rmnet0`

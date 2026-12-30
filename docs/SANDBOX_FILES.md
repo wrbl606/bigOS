@@ -107,6 +107,40 @@ sudo bigos-appctl install \
   --pubkey-dir /etc/bigos/trusted-keys
 ```
 
-This first interface is intentional CLI-only. Portals and cross-app sharing
-can later call the same storage and manifest contract without changing the app
-sandbox model.
+## MTP over USB
+
+The phone's USB gadget includes an MTP responder (`bigos-mtpd`, module
+`bigos/mtp.py`) alongside the NCM network and ACM serial console. It exposes
+one storage, `Internal storage`, with two top-level folders:
+
+```text
+Internal storage/
+  Downloads/                  → the shell user's ~/Downloads (read-write)
+  Apps/
+    Music/                    → app display name from the signed manifest
+      music/                  → slot "music" of com.bigos.music
+```
+
+`Apps/` is virtual and generated from the installed signed manifests, so it
+needs no per-app MTP code:
+
+- uploading a file into `Apps/<App>/<slot>` runs the same signature,
+  MIME/extension `accept`, symlink rejection and atomic `0444` import as
+  `bigos-app-files`;
+- existing slot files are listed read-only in the same virtual directory;
+- the sandbox still only gets the read-only bind mount declared by the
+  manifest, and MTP never exposes `/var/lib/bigos/app-files` directly;
+- `Downloads` is scoped to the shell user's Downloads directory; symlinks are
+  not followed and file names are restricted to safe basenames.
+
+For example, plugging the S9 into a computer, opening the MTP device and
+copying `.ogg`/`.flac` files into `Internal storage > Apps > Music > music`
+(`Apps/Music/music`) makes them appear in the Music app's `/music` slot after
+it refreshes or restarts. The implementation lives in `bigos/mtp.py`;
+`bigos-usbd` starts the MTP responder as part of a USB mode profile (the
+`default` and `mtp` profiles include it) and handles FunctionFS readiness
+before binding the UDC. See `docs/USB_MODES.md`.
+
+This interface is CLI- and MTP-based. Portals and cross-app sharing can later
+call the same storage and manifest contract without changing the app sandbox
+model.

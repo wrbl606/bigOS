@@ -390,7 +390,7 @@ def run(*cmd, timeout=20, check=False):
 def tell_shell(line):
 	for uid in range(1000, 1010):
 		try:
-			fd = os.open(f'/run/user/{uid}/ztmetro.ctl', os.O_WRONLY | os.O_NONBLOCK)
+			fd = os.open(f'/run/user/{uid}/bigos-session.ctl', os.O_WRONLY | os.O_NONBLOCK)
 		except OSError:
 			continue
 		try:

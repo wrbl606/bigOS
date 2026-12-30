@@ -24,7 +24,7 @@ class InstallError(RuntimeError):
 
 
 def _install_bundle_metadata(bundle: Path, root: str | Path) -> None:
-    """Install signed app .desktop entries and icons for ztMETRO's app list."""
+    """Install signed app .desktop entries and icons for bigOS's app policy."""
     destinations = (
         ("share/applications", "usr/local/share/applications",
          (".desktop",)),
@@ -98,8 +98,17 @@ def install_bundle(bundle_src: str | Path, manifest_path: str | Path | None,
     if os.geteuid() == 0:
         dropin = paths.under(root, f"etc/systemd/system/bigos-app@{man.app_id}.service.d/user.conf")
         dropin.parent.mkdir(parents=True, exist_ok=True)
-        lines = ["[Service]", f"User={uid}", f"Group={uid}",
-                 f"RuntimeDirectory=bigos-app-{man.app_id}", "RuntimeDirectoryMode=0700"]
+        needs_bus = bool(man.dbus_session_talk or man.own_names)
+        lines: list[str] = []
+        if needs_bus:
+            lines += [
+                "[Unit]",
+                f"Requires=bigos-dbus-proxy@{man.app_id}.service",
+                f"After=bigos-dbus-proxy@{man.app_id}.service",
+                "",
+            ]
+        lines += ["[Service]", f"User={uid}", f"Group={uid}",
+                  f"RuntimeDirectory=bigos-app-{man.app_id}", "RuntimeDirectoryMode=0700"]
         shell_uid = accounts.shell_uid(root)
         if man.wayland:
             lines.append(
@@ -108,6 +117,14 @@ def install_bundle(bundle_src: str | Path, manifest_path: str | Path | None,
         if man.pipewire:
             lines.append(
                 f"BindPaths=/run/user/{shell_uid}/pipewire-0:/run/bigos-app-{man.app_id}/pipewire-0"
+            )
+        if needs_bus:
+            # The proxy runs as the shell user (the session bus rejects other
+            # UIDs); systemd bind-mounts its filtered socket into the app's
+            # private runtime directory. The sandbox never sees the real bus.
+            lines.append(
+                f"BindPaths=/run/bigos-proxy-{man.app_id}/session.sock:"
+                f"/run/bigos-app-{man.app_id}/xdg-session.sock"
             )
         dropin.write_text("\n".join(lines) + "\n")
         os.chmod(dropin, 0o644)

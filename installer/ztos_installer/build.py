@@ -155,8 +155,7 @@ def gsi_version() -> str:
 
 def packages(target: str, profile: str = "prod") -> list:
     names = []
-    paths = [OS / "packages" / "common", OS / "packages" / "phosh",
-             OS / "packages" / "phosh-apps"]
+    paths = [OS / "packages" / "common", OS / "packages" / "gnome-apps"]
     if profile == "dev":
         paths.append(OS / "packages" / "dev")
     if target in DEVICES:
@@ -168,12 +167,6 @@ def packages(target: str, profile: str = "prod") -> list:
                 if line:
                     names.append(line)
     return names
-
-
-def phosh_source() -> Path:
-    """The Phosh fork source tree the images build and install."""
-    override = os.environ.get("BIGOS_PHOSH_SRC")
-    return Path(override).expanduser().resolve() if override else ROOT / "third_party" / "phosh"
 
 
 def check_host(arch: str = "aarch64"):
@@ -374,12 +367,12 @@ while read -r fname fmin; do
 done < "$FLOORFILE"
 rm -f "$FLOORFILE"
 
-step "removing the other desktops (Phosh is the shell)"
+step "removing the other desktops (Denial is the shell)"
 for p in sddm gdm lightdm hyprland plasma-workspace kwin weston sway; do
 	ch pacman -Qq "$p" > /dev/null 2>&1 && ch $P -Rns "$p" || true
 done
 
-# before ztMETRO: the shell links libztos-ial
+# before Denial: the shell links libztos-ial
 step "installing ztOSIAL (the hardware interfaces)"
 rm -rf "$R/usr/src/ztos-ial"; mkdir -p "$R/usr/src"
 cpin "$SRC/ial" "$R/usr/src/ztos-ial"
@@ -387,28 +380,13 @@ sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$GSIVERSION\"/" "$R/usr/src/zto
 ch sh -c 'cd /usr/src/ztos-ial && make clean >/dev/null 2>&1; make && make install PREFIX=/usr'
 rm -rf "$R/usr/src/ztos-ial"
 
-step "building bigOS system services (ztMETRO shell retired)"
-rm -rf "$R/usr/src/ztmetro"; mkdir -p "$R/usr/src"
-cpin "$SRC/ztmetro" "$R/usr/src/ztmetro"
-rm -rf "$R/usr/src/ztmetro/ref"
-ch sh -c 'cd /usr/src/ztmetro && make clean >/dev/null 2>&1; make -j"$(nproc)" install-system'
-ch sh -c 'cd /usr/src/ztmetro && make clean >/dev/null 2>&1' || true
+step "building bigOS system services"
+rm -rf "$R/usr/src/bigos-services"; mkdir -p "$R/usr/src"
+cpin "$SRC/services/system" "$R/usr/src/bigos-services"
+ch sh -c 'cd /usr/src/bigos-services && make clean >/dev/null 2>&1; make -j"$(nproc)" install-system'
+ch sh -c 'cd /usr/src/bigos-services && make clean >/dev/null 2>&1' || true
 # Sources are build-only; keep them out of shipped images.
-rm -rf "$R/usr/src/ztmetro"
-
-step "building Phosh from the bigOS fork"
-rm -rf "$R/usr/src/phosh"; mkdir -p "$R/usr/src"
-cpin "$PHOSH_SRC" "$R/usr/src/phosh"
-rm -rf "$R/usr/src/phosh/.git" "$R/usr/src/phosh/build" \
-	"$R/usr/src/phosh/subprojects/libcall-ui" "$R/usr/src/phosh/subprojects/gvc"
-ch sh -c 'cd /usr/src/phosh && \
-	meson setup build --prefix=/usr --libexecdir=/usr/lib/phosh \
-		--buildtype=debugoptimized -Dtests=false -Dphoc_tests=disabled \
-		-Dman=false -Dtools=false && \
-	meson compile -C build && \
-	meson install -C build'
-ch glib-compile-schemas /usr/share/glib-2.0/schemas
-rm -rf "$R/usr/src/phosh"
+rm -rf "$R/usr/src/bigos-services"
 rmdir "$R/usr/src" 2>/dev/null || true
 
 step "installing bigOS security spine (no default credentials)"
@@ -420,6 +398,10 @@ install -Dm644 "$SRC/packaging/floors.toml" "$R/usr/share/bigos/floors.toml"
 step "adding ztOS's files"
 cpin "$SRC/os/overlay/." "$R/"
 cpin "$SRC/rootfs/overlay/." "$R/"         # every phone's: USB link, session, memory and fs recovery
+# Rust media broker (source in services/mediad); built off-device because the
+# image build does not carry a Rust cross toolchain.
+[ -x "$SRC/prebuilts/mediad/bigos-mediad" ] || { echo "missing prebuilts/mediad/bigos-mediad" >&2; exit 1; }
+install -Dm755 "$SRC/prebuilts/mediad/bigos-mediad" "$R/usr/local/lib/bigos/bin/bigos-mediad"
 # os-release from VERSION, so About and `cat /etc/os-release` say this release
 ZTOSVERSION=$(tr -d ' \n' < "$SRC/VERSION")
 sed -i -e "s/^PRETTY_NAME=.*/PRETTY_NAME=\"ztOS $ZTOSVERSION\"/" \
@@ -566,7 +548,7 @@ step "turning on ztOS's services and profile gates"
 # (systemd-resolved: names; NetworkManager hands it each network's DNS)
 # (systemd-pstore: the kernel log of a crash or hang is kept in /var/lib/systemd/pstore)
 # (zrnperfd: the CPU and GPU clocks from ztOSIAL's Perf1; without it the
-# GPU rests at its lowest step and ztMETRO lags)
+# GPU rests at its lowest step and the shell lags)
 for u in greetd NetworkManager systemd-resolved systemd-pstore ztos-pstore-keep ztoscoru \
 		ztos-iald zrnperfd zrn-passcoded bigos-firstboot bigos-hwguard bigos-updated \
 		bigos-app-policy; do
@@ -576,6 +558,17 @@ done
 # shell user (not the admin account's user manager, which cannot access
 # /run/bigos and must not run a second audio effects chain).
 for unit in bigos-mediad ztos-soundd; do
+	ch systemctl --global enable "$unit.service" > /dev/null 2>&1 || true
+	mkdir -p "$R/etc/systemd/user/default.target.wants" \
+		"$R/etc/systemd/user/$unit.service.d"
+	ln -sf "../$unit.service" "$R/etc/systemd/user/default.target.wants/$unit.service"
+	install -Dm644 /dev/stdin "$R/etc/systemd/user/$unit.service.d/10-user.conf" <<UNIT
+[Unit]
+ConditionUser=$USERNAME
+UNIT
+done
+# USB mode prompt: shell-user session notification service.
+for unit in bigos-usb-agent; do
 	ch systemctl --global enable "$unit.service" > /dev/null 2>&1 || true
 	mkdir -p "$R/etc/systemd/user/default.target.wants" \
 		"$R/etc/systemd/user/$unit.service.d"
@@ -649,7 +642,7 @@ if [ -n "${BIGOS_PREINSTALL_APPS:-}" ] && [ -d "$BIGOS_PREINSTALL_APPS" ]; then
 		ch python3 - "$app_id" <<'PYAPP'
 import json, os, shutil, sys
 sys.path.insert(0, '/usr/local/lib')
-from bigos import accounts, paths
+from bigos import accounts, manifest as manifest_mod, paths
 aid = sys.argv[1]
 uid = accounts.allocate_app_uid(aid)
 accounts.ensure_app_user(aid, uid)
@@ -659,6 +652,7 @@ os.chown(state, uid, uid)
 os.chmod(state, 0o700)
 bundle = f'/usr/lib/bigos/apps/{aid}'
 man = json.load(open(f'{bundle}/manifest.json'))
+man_parsed = manifest_mod.load_manifest(f'{bundle}/manifest.json', bundle_dir=bundle)
 shell_uid = accounts.shell_uid()
 shell_gid = accounts.shell_gid()
 for slot in man.get('files', []):
@@ -670,12 +664,19 @@ for slot in man.get('files', []):
         os.chmod(directory, 0o755)
 dropin = paths.under('/', f'etc/systemd/system/bigos-app@{aid}.service.d/user.conf')
 dropin.parent.mkdir(parents=True, exist_ok=True)
-lines = ['[Service]', f'User={uid}', f'Group={uid}',
-         f'RuntimeDirectory=bigos-app-{aid}', 'RuntimeDirectoryMode=0700']
+needs_bus = bool(man_parsed.dbus_session_talk or man_parsed.own_names)
+lines = []
+if needs_bus:
+    lines += ['[Unit]', f'Requires=bigos-dbus-proxy@{aid}.service',
+              f'After=bigos-dbus-proxy@{aid}.service', '']
+lines += ['[Service]', f'User={uid}', f'Group={uid}',
+          f'RuntimeDirectory=bigos-app-{aid}', 'RuntimeDirectoryMode=0700']
 if 'display.window' in man.get('capabilities', []):
     lines.append(f'BindPaths=/run/user/{shell_uid}/wayland-0:/run/bigos-app-{aid}/wayland-0')
 if any(cap in man.get('capabilities', []) for cap in ('audio.playback', 'audio.capture', 'microphone')):
     lines.append(f'BindPaths=/run/user/{shell_uid}/pipewire-0:/run/bigos-app-{aid}/pipewire-0')
+if needs_bus:
+    lines.append(f'BindPaths=/run/bigos-proxy-{aid}/session.sock:/run/bigos-app-{aid}/xdg-session.sock')
 dropin.write_text('\n'.join(lines) + '\n')
 os.chmod(dropin, 0o644)
 # signed bundle metadata -> local XDG app list and icons
@@ -767,7 +768,6 @@ def run_stage(s: Settings, log: Path) -> None:
         # checkout of the device's own repository (ZTOS_DEVICE=<path>)
         "DEVSRC": os.environ.get("ZTOS_DEVICE") or str(ROOT / "devices" / DEVICES.get(s.target, "none")),
         "DEVROOT": os.environ.get("ZTOS_DEVICE") or str(ROOT),
-        "PHOSH_SRC": str(phosh_source()),
         "GSITAR": str(output(s)),
         "DEVICE_CODENAME": device_codename(s.target),
         "ZTO_VERSION": (ROOT / "VERSION").read_text().strip(),
@@ -919,11 +919,6 @@ def build(s: Settings) -> Path:
     else:
         check_host(s.machine)
         fetch_tarball(s.machine)
-        phosh_src = phosh_source()
-        if not (phosh_src / "meson.build").is_file():
-            raise Fail(
-                f"missing Phosh fork source at {phosh_src}; run "
-                "`git submodule update --init third_party/phosh` or set BIGOS_PHOSH_SRC")
         log = s.dir / "build.log"
         say(f"building ztOS for {s.target} (profile: {s.profile}, log: {log})")
         run_stage(s, log)

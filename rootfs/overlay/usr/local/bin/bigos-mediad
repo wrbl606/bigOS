@@ -1,4 +1,8 @@
 #!/bin/sh
 set -eu
+if [ -x /usr/local/lib/bigos/bin/bigos-mediad ]; then
+	exec /usr/local/lib/bigos/bin/bigos-mediad "$@"
+fi
+# Source-tree / minimal-host fallback.
 export PYTHONPATH=/usr/local/lib${PYTHONPATH:+:$PYTHONPATH}
 exec python3 -m bigos.mediad_daemon "$@"

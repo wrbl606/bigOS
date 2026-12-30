@@ -6,7 +6,7 @@
 - Uses GTK4 widgets and a `DrawingArea` with Cairo for the animated progress
   bar. Animation is driven by `GtkWidget::add_tick_callback`, so it follows
   GTK's Wayland `GdkFrameClock` instead of a free-running timer.
-- The window is undecorated (`set_decorated(false)`); ztMETRO negotiates
+- The window is undecorated (`set_decorated(false)`); Denial negotiates
   server-side decoration and supplies the full app area.
 - GTK CSS supplies the dark theme; no external theme or icon package is
   required.

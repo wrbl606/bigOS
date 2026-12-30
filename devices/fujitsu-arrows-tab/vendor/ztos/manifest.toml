@@ -33,7 +33,7 @@ thermal_unit = "millicelsius"
 backend = "generic"
 
 # the Integrated Sensor Hub's accelerometer (hid-sensor-accel-3d, IIO);
-# the shell turns through iio-sensor-proxy (zrn-iio-orient)
+# the compositor reads it through iio-sensor-proxy
 [ial.Sensors1]
 backend = "generic"
 

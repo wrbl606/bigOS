@@ -15,7 +15,7 @@ Build in strict levels—never add later-level features until earlier security g
 ### Golden Architecture Rule
 1. **Track A (`devices/qemu-virt`, SSH `localhost:2222`) first:** Build and verify all security, provisioning, IPC, portal, Flutter, and media components without S9 hardware quirks.
 2. **Track B (`devices/samsung-starlte`) second:** Bring up Exynos 9810 hardware incrementally.
-3. **Generalize every hardware fix:** NEVER hardcode S9 quirks into `bigos-core`, `ztMETRO`, `bigos-mediad`, or apps. Encode them as reusable capabilities in `devices/<codename>/device.toml` (matching upstream `ztos-devices`: `overlay/`, `packages.txt`, `[ial]`, `[android]`), typed `ztos-ial` interfaces, or parameterized systemd/WirePlumber templates.
+3. **Generalize every hardware fix:** NEVER hardcode S9 quirks into `bigos-core`, `Denial`, `bigos-mediad`, or apps. Encode them as reusable capabilities in `devices/<codename>/device.toml` (matching upstream `ztos-devices`: `overlay/`, `packages.txt`, `[ial]`, `[android]`), typed `ztos-ial` interfaces, or parameterized systemd/WirePlumber templates.
 
 ---
 
@@ -24,7 +24,7 @@ Build in strict levels—never add later-level features until earlier security g
 - **Fork as-is (hardware & boot):** `kernel/`, `initramfs/`, `audio/`, `haptics/`, `leds/`, `power/`, `sensors/`, `modem/`, `firmware/`, `devices/samsung-starlte/`, `devices/qemu-virt/`.
 - **Fork & harden:**
   - `ztos-ial` (`libztos-ial`, `ztos-iald`, `Display1`/`Power1`/`Perf1`/`AudioDevice1`/`CallAudio1`/`Modem1`/`Sensors1`/`Lights1`): close upstream bypasses so *only* `ztos-iald` touches hardware, enforcing kernel peer creds (`SO_PEERCRED` / cgroup / proxy tag).
-  - `ztMETRO` (`wlroots 0.20`, single-file C compositor): keep temporarily for S9 workarounds (OLED 85%-black-quad dimming, OpenTone pixel multiply, `PAN_MESA_DEBUG=noafbc`, `text-input-v3` virtual `wlr_keyboard`, 360 pt app scaling). Plan `security-context-v1` enforcement and future host-only `zwlr_layer_shell_v1`.
+  - `Denial` (compositor + Flutter shell): the only bigOS shell, with S9 display/OLED quirks kept declarative in the device layer (`compositor-quad` dimming, `PAN_MAX_AFBC_PACKING_RATIO=0`, 360 pt scaling). `security-context-v1` tagging is documented in `bigos/sandbox.py`.
 - **Drop:** `PySide6` + shared `ztos-zygote`, `ZrnMetroCore` bundled apps (Phone/Messaging/People/ZrnDevTest bloat), Waydroid/ATL, `ztos-apprepo`, default `alarm`/`zerone` account plumbing, `pacman`-coupled updater, broad `wheel` polkit rules.
 - **Dev environment:** `nix develop` provides QEMU, `wlroots 0.20`, Wayland, GTK, Python, and kernel tools (host needs `aarch64` binfmt + `/etc/subuid`/`/etc/subgid`). Base rootfs candidates: Arch Linux ARM or Debian `forky` (both carry `wlroots 0.20`; Debian `trixie` ships `0.18`).
 
@@ -39,19 +39,19 @@ Build in strict levels—never add later-level features until earlier security g
 - `wlroots 0.20.x` (API-breaking across minor versions).
 
 ### Provisioning & Split Identities
-- **Zero default passwords:** Never create `zerone`/`toor` or retain Arch's `alarm`/`alarm` or `root`/`root`. Run `passwd -l root` (`!` in `/etc/shadow`) and remove all bundled `authorized_keys`. Note upstream user resolution lives in `/etc/ztos/user.conf` (`user.sh`, `ztos_user.py`, `ztmetro/ztos-user.h`, `ztos-user-dropins`).
+- **Zero default passwords:** Never create `zerone`/`toor` or retain Arch's `alarm`/`alarm` or `root`/`root`. Run `passwd -l root` (`!` in `/etc/shadow`) and remove all bundled `authorized_keys`. Note upstream user resolution lives in `/etc/ztos/user.conf` (`user.sh`, `ztos_user.py`, `services/system/ztos-user.h`, `ztos-user-dropins`).
 - **Require explicit provisioning:** Build-time admin SSH pubkey (dev/personal) or extended `zboot-firstboot.service` wizard forcing passcode creation before launching the normal shell.
 - **Three-tier UID model:**
   1. **Admin:** Separate maintenance account, SSH key-only (`PasswordAuthentication no`, `PermitRootLogin no`), `Defaults tty_tickets` + short `sudo` timeout, no `docker` group; `sshd` disabled in `--profile=prod`.
-  2. **Shell user (UID 1000):** Runs `ztMETRO` + trusted brokers (`bigos-mediad`), **NOT** in `wheel`, `sudo`, or `docker`. Replace `/etc/polkit-1/rules.d/50-zboot-nm.rules` with action-specific polkit rules.
+  2. **Shell user (UID 1000):** Runs Denial + trusted brokers (`bigos-mediad`), **NOT** in `wheel`, `sudo`, or `docker`. Replace `/etc/polkit-1/rules.d/50-zboot-nm.rules` with action-specific polkit rules.
   3. **Per-app UIDs (`20000+`):** Dedicated UID per app; private state under `/var/lib/bigos/apps/<app_id>/` (pre-aligned for future `fscrypt`). Plan read-only `/usr`.
 - **Profile gating:** Gate unauthenticated initramfs USB `telnet 172.16.42.1` (`scripts/dev/psh.py`) and password SDK scripts (`$ZTOS_PASSWORD`, `$ZTOS_ROOT_PASSWORD`, `scripts/dev/ssh-pw.py`) strictly behind `--profile=dev`. Omit them from `--profile=prod`.
-- **Lock-on-boot:** Keep `greetd` `[initial_session]` autologin (`zboot-session`) paired with `ztMETRO` booting straight into the lock screen whenever a passcode is configured.
+- **Lock-on-boot:** Keep `greetd` `[initial_session]` autologin (`zboot-session`) paired with Denial booting straight into the lock screen whenever a passcode is configured.
 
 ### App Sandbox & IPC Spine
 - **One signed format:** `manifest.json` + `.minisig`. Default-deny; use symbolic capability enums (never raw D-Bus `--talk=`/`--call=` strings from manifests).
 - **Mandatory launch wrapper:** `bubblewrap` (`--unshare-all --die-with-parent --cap-drop ALL --disable-userns`, `PR_SET_NO_NEW_PRIVS`, scrubbed env, RO `/usr` & app bundle, private tmpfs `/tmp`, no net unless declared) + mandatory baseline seccomp BPF filter (block kernel keyrings & nested userns) + systemd scope memory/PID caps. Optionally stack Landlock by runtime ABI syscall probing.
-- **Display & D-Bus isolation:** Tag app Wayland sockets with `security-context-v1` (strip screencopy, virtual input, future `zwlr_layer_shell_v1`). Run separate per-sandbox `xdg-dbus-proxy --filter` instances (blocking `systemd1`, `NetworkManager`, `PermissionStore`, undeclared `ztos-ial`). Retire raw `$XDG_RUNTIME_DIR/ztmetro.ctl` from untrusted reach (host-only / authenticated D-Bus).
+- **Display & D-Bus isolation:** Tag app Wayland sockets with `security-context-v1` (strip screencopy, virtual input, future `zwlr_layer_shell_v1`). Run separate per-sandbox `xdg-dbus-proxy --filter` instances (blocking `systemd1`, `NetworkManager`, `PermissionStore`, undeclared `ztos-ial`). Retire raw session control pipes from untrusted reach (host-only / authenticated D-Bus).
 - **Portals & live revocation:** Default to one-shot `FileChooser` or `AddFull` directory exports via `xdg-document-portal` (never raw `:rw` bind mounts). Settings must call `org.freedesktop.portal.Documents.RevokePermissions` directly for live revocation (upstream loads DB once at startup).
 
 ---
@@ -64,7 +64,7 @@ Build in strict levels—never add later-level features until earlier security g
   - Set `bluez5.dummy-avrcp-player = true` in `monitor.bluez.properties`; do NOT run BlueZ `mpris-proxy`.
   - Enforce `media.role` server-side (reserve `Communication`/`Alarm` for trusted daemons).
   - Exact MPRIS ownership only: `--own=org.mpris.MediaPlayer2.<app_id>.*` (never wildcard).
-- **Trusted broker `bigos-mediad`:** Tracks active player, routes volume/media keys, triggers "becoming noisy" auto-pause on BT disconnect/default-sink drop, relays metadata to host-only `ztMETRO` pipe. While locked: expose only `PlayPause`/`Next`/`Previous`/`Seek` (block `Raise`/`OpenUri`). Never open raw `file://` `mpris:artUrl` paths in compositor/widgets—transfer via sealed memfd/RO fd validated and downscaled in a restricted helper.
+- **Trusted broker `bigos-mediad` (Rust, `services/mediad`):** Tracks active player over MPRIS, routes AVRCP/BlueZ media keys and hardware volume keys while locked, triggers "becoming noisy" auto-pause on BT disconnect/default-sink drop, relays metadata to host-only session controls. While locked: expose only `PlayPause`/`Play`/`Pause`/`Stop`/`Next`/`Previous`/`Seek` (block `Raise`/`OpenUri`/`SetPosition`). Never open raw `file://` `mpris:artUrl` paths in compositor/widgets—transfer via sealed memfd/RO fd validated and downscaled in a restricted helper.
 
 ---
 
@@ -77,7 +77,7 @@ Build in strict levels—never add later-level features until earlier security g
 - **Phase 1 (Zero-Default Provisioning):** Locked `root`, split 3-tier UIDs, scoped polkit, `--profile=dev` rescue gate, boot-to-locked.
   *Gate:* In `--profile=prod`, `/etc/shadow` `root` starts with `!`, `sudo -n true` and `su -` fail from shell user, port `23` closed, reboot lands on lock screen.
 - **Phase 2 (Sandbox & IPC Spine):** Signed manifest launcher, `bwrap`+seccomp+scopes, `security-context-v1`, `xdg-dbus-proxy --filter`, portals, `ztos-iald` peer-cred checks.
-  *Gate:* Hostile test app cannot read sibling app dirs, `$HOME`, `/proc/1`, `ztmetro.ctl`, or undeclared `ztos-ial`; revoking a folder cuts off active reads immediately.
+  *Gate:* Hostile test app cannot read sibling app dirs, `$HOME`, `/proc/1`, session control sockets, or undeclared `ztos-ial`; revoking a folder cuts off active reads immediately.
 - **Phase 3 (Media & Flutter):** Headless worker + `bigos-mediad` + PipeWire/WirePlumber policy + Flutter UI rendering/OSK test.
   *Gate:* Audio survives UI kill and screen blank; lock screen blocks `Raise`/`OpenUri`; sink disconnect auto-pauses.
 

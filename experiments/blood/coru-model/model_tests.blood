@@ -1,0 +1,116 @@
+namespace bigos.coru.model.tests
+
+priv fn model_step(s: bigos.coru.model.State, a: bigos.coru.model.Act) -> bigos.coru.model.State {
+    let model = bigos.coru.model.CoruModuleModel { variant: bigos.coru.model.Variant.Sound }
+    match verify.Model.step(model, s, a) {
+        .Some(next) => next,
+        .None => {
+            assert false
+            s
+        },
+    }
+}
+
+test "ztoscoru module guard: every reachable state satisfies the safety invariants" {
+    let sp = verify.spec<bigos.coru.model.CoruModuleModel, bigos.coru.model.State, bigos.coru.model.Act>(
+        bigos.coru.model.CoruModuleModel { variant: bigos.coru.model.Variant.Sound },
+    )
+    let found = sp.try_explore(.{ name: "coru-module-guard" })
+    assert found.verdict is verify.Proof.Proved { stats: .Graph { states, edges, .. } } && states > 10u64 && edges > 20u64
+}
+
+test "ztoscoru module guard: the model checker catches planted regressions" {
+    let held_too_early = verify.spec<bigos.coru.model.CoruModuleModel, bigos.coru.model.State, bigos.coru.model.Act>(
+        bigos.coru.model.CoruModuleModel { variant: bigos.coru.model.Variant.HoldAfterOneStrike },
+    ).try_explore(.{ name: "coru-held-after-one" }).verdict
+    let missing_mark = verify.spec<bigos.coru.model.CoruModuleModel, bigos.coru.model.State, bigos.coru.model.Act>(
+        bigos.coru.model.CoruModuleModel { variant: bigos.coru.model.Variant.NoMarkDuringLoad },
+    ).try_explore(.{ name: "coru-missing-mark" }).verdict
+    let ignored_loaded = verify.spec<bigos.coru.model.CoruModuleModel, bigos.coru.model.State, bigos.coru.model.Act>(
+        bigos.coru.model.CoruModuleModel { variant: bigos.coru.model.Variant.IgnoreLoadedModule },
+    ).try_explore(.{ name: "coru-ignored-loaded" }).verdict
+    verify.assert_all_break([
+        verify.breaks("held_after_one_strike", held_too_early, .{}),
+        verify.breaks("no_mark_while_loading", missing_mark, .{}),
+        verify.breaks("ignore_loaded_module", ignored_loaded, .{}),
+    ])
+}
+
+test "two crashes during settle hold the module until retry and restart" {
+    let s0 = bigos.coru.model.initial()
+    let s1 = model_step(s0, .Start)
+    assert s1.phase is .Loading && s1.mark == 1u64 && s1.status is .Starting
+    let s2 = model_step(s1, .Crash)
+    assert s2.mark == 1u64 && s2.status is .Unknown && s2.phase is .Idle
+    let s3 = model_step(s2, .Start)
+    assert s3.phase is .Loading && s3.mark == 2u64
+    let s4 = model_step(s3, .Crash)
+    assert s4.mark == 2u64
+    let s5 = model_step(s4, .Start)
+    assert s5.status is .Held && s5.mark == 2u64 && s5.phase is .Idle
+    let s6 = model_step(s5, .Start)
+    assert s6.status is .Held && s6.mark == 2u64
+    let s7 = model_step(s6, .Retry)
+    assert s7.status is .Held && s7.mark == 0u64 && s7.retried
+    let s8 = model_step(s7, .Look)
+    assert s8.status is .Held && s8.mark == 0u64
+    let s9 = model_step(s8, .Start)
+    assert s9.phase is .Loading && s9.mark == 1u64 && s9.status is .Starting
+}
+
+test "clean refusal and stop during settle do not leave a strike" {
+    let s1 = model_step(bigos.coru.model.initial(), .Start)
+    let refused = model_step(s1, .LoadRefuse)
+    assert refused.status is .Failed && refused.mark == 0u64 && refused.phase is .Idle
+    let next = model_step(refused, .Start)
+    assert next.phase is .Loading && next.mark == 1u64
+
+    let stopped = model_step(s1, .StopDuringSettle)
+    assert stopped.status is .Unknown && stopped.mark == 0u64 && stopped.phase is .Idle
+    let retried = model_step(stopped, .Start)
+    assert retried.phase is .Loading && retried.mark == 1u64
+}
+
+test "a loaded module settles OK and a vanished driver is reported Absent" {
+    let s1 = model_step(bigos.coru.model.initial(), .Start)
+    let ok = model_step(s1, .LoadOk)
+    assert ok.status is .Ok && ok.loaded && ok.mark == 0u64
+    let gone = model_step(ok, .Unload)
+    assert !gone.loaded && gone.status is .Ok
+    let absent = model_step(gone, .Look)
+    assert absent.status is .Absent && absent.mark == 0u64
+    let reloaded = model_step(absent, .Start)
+    assert reloaded.phase is .Loading && reloaded.mark == 1u64
+}
+
+test "already-loaded module clears a stale mark on start" {
+    let stale = bigos.coru.model.State {
+        mark: 1u64,
+        loaded: true,
+        status: .Unknown,
+        phase: .Idle,
+        retried: false,
+    }
+    let ready = model_step(stale, .Start)
+    assert ready.status is .Ok && ready.loaded && ready.mark == 0u64
+}
+
+test "random action walks preserve the invariants" {
+    verify.property(seed: 17u64, trials: 500u64) { mut t =>
+        let s = bigos.coru.model.initial()
+        let model = bigos.coru.model.CoruModuleModel { variant: bigos.coru.model.Variant.Sound }
+        let steps = t.pick(32u64) + 1u64
+        let ok = true
+        for _ in 0..steps {
+            let act = bigos.coru.model.action_from_code(t.pick(8u64))
+            if verify.Model.step(model, s, act) is .Some(next) {
+                s = next
+                if !bigos.coru.model.invariants_hold(s) {
+                    ok = false
+                    break
+                }
+            }
+        }
+        ok
+    }
+}

@@ -1,6 +1,6 @@
 # bigOS device contract — Samsung Galaxy S9 (SM-G960, starlte, Exynos 9810).
 # Everything hardware-specific lives here (or in the device layer files it
-# names), never in bigos-core, ztMETRO, bigos-mediad or apps.
+# names), never in bigos-core, Denial, bigos-mediad or apps.
 schema = 1
 
 [device]
@@ -45,11 +45,6 @@ recovery_passthrough = "systemctl reboot --reboot-argument=recovery"
 [userspace]
 daemons = ["ztos-iald", "bigos-hwguard", "zrn-sleepd", "zrn-cpuidle", "ztoscirrusaudio"]
 
-[ztmetro]
-scale = 2.5
-vibrator = "auto"
-rotation = 0
-
 [android]
 binder = "binderfs"
 gralloc = "gbm"
@@ -58,7 +53,7 @@ runtimes = []
 # ---- bigOS generalization contract (Section 6) ------------------------------
 
 [display]
-# S9 S6E3HA8 has no backlight/gamma sysfs; ztMETRO dims via OLED 85%-black quad
+# S9 S6E3HA8 has no backlight/gamma sysfs; Denial dims via OLED 85%-black quad
 # and colour tone via shader (Display1 advertises the same modes).
 backlight_mode = "compositor-quad"
 color_tone_mode = "shader"
@@ -70,7 +65,6 @@ nits_path = "/var/lib/ztos/panel-bl-nits.txt"
 # Panfrost/Mali-G72: AFBC repacking corrupts glyph/icon blocks. Keep AFBC on
 # with PAN_MAX_AFBC_PACKING_RATIO=0; full noafbc costs roughly 12x on desktop
 # rendering. Flutter runs its Dart UI isolate on a separate thread; the 2x
-# scale cap is disabled under Phoc until its orientation issue is fixed.
 # All of this stays in the device env file, never hardcoded in bigos-core.
 quirks_env = "graphics-quirks.env"
 impeller = false

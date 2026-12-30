@@ -36,7 +36,7 @@ BIGOS_SAMPLE_FPS=1 ./apps/samples/qtquick/build/bigos-sample-qtquick
 
 `BIGOS_SAMPLE_FPS=1` counts `QQuickWindow::frameSwapped` signals once per
 second and prints `sample-fps framework=qtquick ...` to stderr. For a fair S9
-measurement, compare the first-frame buffer size in ztMETRO's log and scroll
+measurement, compare the first-frame buffer size in Denial's log and scroll
 the release-notes list continuously.
 
 ## Notes

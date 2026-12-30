@@ -34,7 +34,7 @@ and lock-screen boundary.
 - Signed bundle build + install pipeline, preinstallation in QEMU and S9
   images (dev and prod paths must keep the existing security gates), and a
   fast dev deploy path for the real phone.
-- Shell integration: ztMETRO media panel / lock-screen transport / volume
+- Shell integration: Denial media panel / lock-screen transport / volume
   panel must consume broker state and send allowed commands through
   `bigos-mediad` for this player; legacy MPRIS players (ZroovMusic) must keep
   working.
@@ -42,6 +42,10 @@ and lock-screen boundary.
 ### Explicitly out of scope
 
 - Microphone capture, recording, call audio, HFP/Bluetooth call profiles.
+- Bluetooth Low Energy peripherals and LE Audio. For this milestone,
+  `/etc/bluetooth/main.conf` sets `ControllerMode = bredr` to hide dual-mode
+  LE advertisements that confuse Denial's pairing list (see
+  `bluetooth/README.md`); classic BR/EDR A2DP remains in scope.
 - 3.5 mm jack, CS47L93 HPOUT routing, wired-headset detection/buttons.
 - Online streaming services, radio, podcast discovery, video playback (network
   capability is not granted to the UI or worker in this milestone; local
@@ -69,7 +73,7 @@ Final manifests must use exact app IDs and minimum capabilities:
 - Both apps must be signed with `manifest.json.minisig`; private signing keys
   never enter the repository. The image carries the corresponding trusted
   public key under `/etc/bigos/trusted-keys/`.
-- The Player must appear in ztMETRO's app list with an icon and be launchable
+- The Player must appear in Denial's app list with an icon and be launchable
   from Start via the sandbox launch path (`bigos-app@com.bigos.player.service`
   / `bigos-launch`), never by direct execution of the bundle binary.
 - The existing `apps/player/manifest.json` entrypoint is x86-64-specific and
@@ -120,12 +124,17 @@ end-to-end under app UIDs:
 ## `bigos-mediad` wiring
 
 `bigos-mediad` is the trusted broker (shell user UID 1000, never root). It is
-not a sandboxed app. Its existing policy core (`bigos/mediad.py`) and daemon
-(`bigos/mediad_daemon.py`) are incomplete for this milestone: currently the
-host socket only accepts UID 1000, `dispatch()` records policy events without
-forwarding commands to a player, state comes mostly from `playerctl` polling,
-and no real artwork service is served. The milestone requires the following
-wiring.
+not a sandboxed app. The daemon is implemented in Rust in `services/mediad`
+(prebuilt for the image at `prebuilts/mediad/bigos-mediad`; the original
+Python policy/daemon modules remain as a fallback and reference). The current
+implementation covers the shell socket (UID 1000 only, line-JSON snapshot and
+lock-gated commands), event-driven MPRIS discovery/metadata over D-Bus,
+logind `LockedHint` plus marker fallback, persistent `pactl subscribe`
+default-sink watching, BlueZ disconnect auto-pause, evdev hardware volume
+keys while locked, and the system-bus AVRCP Player registered with BlueZ.
+The remaining milestone gaps are the authenticated app-facing/worker broker
+endpoint, push event stream, queue/import/artwork service, and Denial UI
+wiring. The milestone requires the following wiring.
 
 ### Protocol and roles
 
@@ -138,7 +147,7 @@ wiring.
   host paths from sandboxed apps.
 - Three client roles:
   1. **shell** (UID 1000, existing `/run/bigos/mediad.sock`): snapshot,
-     subscribe/events, and lock-gated transport commands from ztMETRO.
+     subscribe/events, and lock-gated transport commands from Denial.
   2. **UI** (`com.bigos.player` with `media.control`, app-facing socket):
      commands to the paired worker, queue/library mutation, file import via
      portal-provided fd, artwork retrieval, snapshot and subscription stream.
@@ -167,13 +176,18 @@ wiring.
   shuffle/repeat, and library import. Broker forwards allowed commands to the
   active worker and returns a correlated result.
 - Emit a push event stream to subscribers (state/metadata/artwork/track/error)
-  so ztMETRO's media panel, lock screen and the UI do not need fast polling.
+  so Denial's media panel, lock screen and the UI do not need fast polling.
   Position may be rate-limited; snapshots/reconnect must restore full state.
-- Preserve policy boundaries: locked state comes from ztMETRO's host-only
-  `bigos-locked` marker. While locked, only `PlayPause`, `Next`, `Previous`,
-  `Seek` (as in existing `LOCKED_ALLOWED`) are allowed from shell/remote
-  surfaces; `Raise`, `OpenUri`, `Quit`, `Fullscreen`, `SetPosition` remain
-  blocked. Transport allowed while locked must actually reach the worker.
+- Preserve policy boundaries: locked state comes from logind's session
+  `LockedHint` (published by Denial), with the session's host-only
+  `bigos-locked` marker kept as a fallback. While locked, only transport methods
+  (`PlayPause`, `Play`, `Pause`, `Stop`, `Next`, `Previous`, `Seek` — as in
+  `LOCKED_ALLOWED`) are allowed from shell/remote surfaces; `Raise`,
+  `OpenUri`, `Quit`, `Fullscreen`, `SetPosition` remain blocked. Transport
+  allowed while locked must actually reach the worker. Hardware volume keys
+  read the gpio-keys evdev node without grabbing it and adjust the default
+  sink while locked with Denial's 5% step, since Denial's native lock-screen
+  volume path reserves those keys for call/ring volume.
 - Auto-pause ("becoming noisy"): on default-sink loss/change and Bluetooth
   disconnect, the broker must send a real pause command to the active worker
   (and retain the existing legacy behavior for native players), record the
@@ -182,15 +196,18 @@ wiring.
   testable.
 - MPRIS compatibility: the worker owns the exact MPRIS name through its
   filtered session bus; the broker keeps tracking/metadata compatibility for
-  notifications and external clients. ztMETRO's lock screen and volume media
+  notifications and external clients. Denial's lock screen and volume media
   controls must use the broker's gated interface for the sandboxed player, not
-  bypass it with direct `playerctl` calls. Do not run BlueZ's `mpris-proxy`;
-  keep `bluez5.dummy-avrcp-player` configured so AVRCP routes through our
-  broker.
+  bypass it with direct `playerctl` calls. Do not run BlueZ's `mpris-proxy`,
+  and keep WirePlumber's `bluez5.dummy-avrcp-player` disabled; `bigos-mediad`
+  exports an MPRIS Player on the system bus and registers it with BlueZ
+  (`org.bluez.Media1.RegisterPlayer`) so headphone AVRCP controls route
+  through the broker's lock policy. Headset volume keys continue to use
+  BlueZ/WirePlumber A2DP hardware volume.
 
 ### Artwork
 
-- Never expose raw `mpris:artUrl` paths to ztMETRO widgets or app sandboxes.
+- Never expose raw `mpris:artUrl` paths to Denial widgets or app sandboxes.
   The worker/UI may provide cover bytes/fd from trusted local library files,
   but the broker validates magic, type, size limits and dimensions, downscales
   as needed, and returns a read-only sealed `memfd` (reuse/extend
@@ -204,7 +221,7 @@ wiring.
 
 ### Shell and notification integration
 
-- Wire ztMETRO's media panel/volume panel/lock-screen controls to broker
+- Wire Denial's media panel/volume panel/lock-screen controls to broker
   snapshot/events and gated commands (at minimum PlayPause/Next/Previous/Seek
   while locked, and Raise/OpenUri restrictions).
 - Keep ztnotifyd/MPRIS media metadata working for the sandboxed worker; if it
@@ -265,14 +282,14 @@ Requirements:
 
 ## Flutter Player UI requirements
 
-The app should feel like a first-class bigOS/ztMETRO audio app, not a demo
+The app should feel like a first-class bigOS audio app, not a demo
 scaffold:
 
 - Official Flutter Linux GTK embedder over Wayland, arm64 release build for
   target images; respect device graphics quirks from
   `devices/samsung-starlte/graphics-quirks.env` (e.g. Impeller/no-AFBC flags)
   without hardcoding S9 quirks in core.
-- Polished phone UI aligned with ztMETRO's visual language: custom theme,
+- Polished phone UI aligned with Denial's visual language: custom theme,
   smooth transitions, responsive layout, large touch targets, no default
   Material demo look.
 - Screens/features:
@@ -292,7 +309,7 @@ scaffold:
 - UI is a thin controller/view: no audio playback, no queue state that must
   survive UI teardown, no network capability, no worker `/data` access.
 - Optional but desirable: media notification/metadata surfaced via
-  ztMETRO/notifyd, Bluetooth AVRCP controls, lock-screen transport.
+  the session notification service, Bluetooth AVRCP controls, lock-screen transport.
 
 ## Worker playback requirements
 
@@ -359,7 +376,7 @@ The milestone is complete only when all of these pass and evidence is recorded
    validation, portal fd import and launch/runtime dirs.
 2. **Sandbox proof:** UI and worker run under distinct app UIDs inside
    bwrap/seccomp/D-Bus filters; UI cannot open worker state, host home,
-   `/run/user/1000/ztmetro.ctl`, PulseAudio compat socket, network, or raw
+   `/run/user/1000/denial/control.sock`, PulseAudio compat socket, network, or raw
    host files; worker has only its sandbox mounts, native PipeWire socket,
    filtered bus (exact MPRIS name) and broker socket; foreign UID connections
    to broker are rejected.
@@ -374,7 +391,7 @@ The milestone is complete only when all of these pass and evidence is recorded
    PlayPause/Next/Previous/Seek and blocks Raise/OpenUri/Quit/SetPosition;
    auto-pause fires on sink loss/BT disconnect with real pause; artwork is
    served as validated sealed memfd with no raw `mpris:artUrl`; MPRIS fallback
-   for ZroovMusic still works; ztMETRO media controls use broker.
+   for ZroovMusic still works; Denial media controls use broker.
 5. **UI/plugin proof:** `flutter test` and plugin native tests pass; player UI
    includes the full feature set (library/import, now playing, seek/volume,
    queue/playlists, artwork, search) and runs at acceptable frame rate on S9;
@@ -404,7 +421,7 @@ The milestone is complete only when all of these pass and evidence is recorded
    or plugin tests against a mock broker.
 4. **Flutter Player UI:** implement the full app against the plugins/broker;
    build arm64 bundle; integrate device graphics flags; test under sandbox.
-5. **Shell/media integration:** route ztMETRO media panel/lock-screen/volume
+5. **Shell/media integration:** route Denial media panel/lock-screen/volume
    controls through broker; preserve notifyd/legacy MPRIS behavior.
 6. **QEMU verification:** full sandbox playback + UI kill/screen blank/lock
    policy/auto-pause test using QEMU audio/mock sink.

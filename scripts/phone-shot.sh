@@ -4,7 +4,7 @@
 #   scripts/phone-shot.sh [output.png]
 #
 # The screenshot tool depends on the compositor: KWin has no wlr-screencopy, so
-# Plasma is captured with spectacle, and phoc / Hyprland with grim. The session
+# Plasma is captured with spectacle, and Denial / Hyprland with grim. The session
 # environment is read out of the running compositor's /proc entry, because an
 # ssh login has no Wayland display of its own.
 set -euo pipefail
@@ -16,7 +16,7 @@ PORT=5561
 SSH="$ROOT/scripts/dev/ssh-pw.py alarm "${ZT_PW:-alarm},root" $PHONE"
 
 $SSH "su -c '
-	for c in kwin_wayland Hyprland phoc; do
+	for c in kwin_wayland Hyprland deniald; do
 		pid=\$(pgrep -x \$c | head -1) && [ -n \"\$pid\" ] && break
 	done
 	[ -n \"\$pid\" ] || { echo no-compositor; exit 1; }

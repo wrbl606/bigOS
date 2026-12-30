@@ -28,8 +28,7 @@ the device contract, never in this app. The runner maps
 FALSE)` because Flutter release builds ignore `FLUTTER_ENGINE_SWITCH_*` env
 flags. The runner can map `BIGOS_FLUTTER_BUFFER_SCALE` to a Wayland
 `wl_output.scale` cap; it is disabled in the starlte quirks for now because the
-cap makes GTK/Flutter appear vertically flipped under Phoc (re-enable only
-with a Phoc-compatible fix). `BIGOS_FLUTTER_SEPARATE_UI_THREAD=1` runs the
+cap is disabled in the starlte quirks for now. `BIGOS_FLUTTER_SEPARATE_UI_THREAD=1` runs the
 Dart UI isolate off GTK's main thread. The sandbox also mounts `/sys`
 read-only for `display.window` because Mesa's DRM loader needs sysfs to select
 Panfrost instead of llvmpipe.

@@ -223,7 +223,7 @@ Validation:
   Guards left by the known panic were archived rather than mistaken for
   fresh sensor/hotplug failures.
 * Wi-Fi ownership and command/query failure tests pass. Run the command at
-  the top of `ztmetro/perfd/tests/wifi-radio.c`.
+  the top of `services/system/perfd/tests/wifi-radio.c`.
 
 ## Deployment and measurement limits
 

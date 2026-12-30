@@ -15,8 +15,8 @@ normal boot.
 | Stage | Covers | Who draws | Where |
 |---|---|---|---|
 | 2 | uniLoader until systemd (0 to about 2.6 s): the wordmark | uniLoader, then initramfs/init | a new boot image: [STAGE2.md](STAGE2.md) |
-| 1 | systemd's first batch (about 3.0 s) until the shell becomes DRM master (about 12 s): wordmark and loading squiggle | `ztos-splash --boot` on `/dev/fb0` | `ztmetro/splash/`, `ztos-splash.service` |
-| 1.5 | the shell's own splash (about 12 to 27 s) | the shell; the legacy `/run/ztos-splash/tree` file remains available | Phosh/Denial just create `/run/ztos-splash/done` |
+| 1 | systemd's first batch (about 3.0 s) until the shell becomes DRM master (about 12 s): wordmark and loading squiggle | `ztos-splash --boot` on `/dev/fb0` | `services/system/splash/`, `ztos-splash.service` |
+| 1.5 | the shell's own splash (about 12 to 27 s) | the shell; the legacy `/run/ztos-splash/tree` file remains available | Denial creates `/run/ztos-splash/done` |
 
 Measured on the S9 (boot of 2026-11-19, stage 1 only):
 
@@ -39,7 +39,7 @@ Measured on the S9 (boot of 2026-11-19, stage 1 only):
 - it unbinds fbcon and records that in `/run/ztos-splash.state`
 - it paints the wordmark once (light `big`, bold `os`), centred as one group
   with the loading squiggle, in the user's theme (`theme` and `style` from the
-  greetd user's `~/.config/ztmetro/config`)
+  greetd user's optional `~/.config/bigos/splash.conf`)
 - it repaints only the small squiggle strip, at most every 100 ms
 
 **Hand-over.** The program checks every 250 ms. It hands over when either of
@@ -47,7 +47,7 @@ these is true:
 
 - `/sys/kernel/debug/dri/*/clients` shows another process as DRM master
   (systemd-logind, which takes the device for the shell's session)
-- a new `/run/user/<uid>/ztmetro.ctl` appears
+- a new `/run/user/<uid>/denial/control.sock` appears
 
 At the hand-over:
 
@@ -57,7 +57,7 @@ At the hand-over:
 
 **Publishing.** The legacy `/run/ztos-splash/tree` file continues to be
 written (see below) until `/run/ztos-splash/done` appears or the lifetime
-ends. Current bigOS shells do not draw it; the boot screen only shows the
+ends. Denial does not draw it; the boot screen only shows the
 wordmark and loading dots.
 
 ### Why the hand-over cannot draw over the shell
@@ -251,7 +251,7 @@ the S9) and `W` is the screen width in points (360).
 Build and install:
 
 ```sh
-cd ~/ztmetro && make splash/ztos-splash
+cd services/system && make splash/ztos-splash
 sudo install -Dm755 splash/ztos-splash /usr/local/bin/ztos-splash
 # the unit, from the repo's rootfs/overlay/etc/systemd/system/
 sudo install -Dm644 ztos-splash.service /etc/systemd/system/ztos-splash.service

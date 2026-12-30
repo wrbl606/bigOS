@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from bigos import accounts, appfiles, appctl, manifest, sandbox
+from bigos import accounts, appfiles, appctl, launcher, manifest, sandbox
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -166,6 +166,7 @@ class AppFilesTests(unittest.TestCase):
                 "BindPaths=/run/user/1000/pipewire-0:/run/bigos-app-com.bigos.music/pipewire-0",
                 dropin,
             )
+            self.assertNotIn("bigos-dbus-proxy", dropin)
             keeper = slot / "keep.ogg"
             keeper.write_bytes(b"OggS")
             # The root-owner chmod 0555 bundle would be removable by real root;
@@ -263,6 +264,37 @@ class AudioSandboxTests(unittest.TestCase):
             self.assertIn(f"--bind {private}/pipewire-0 /run/pipewire/pipewire-0", joined)
             self.assertEqual(plan.env["PIPEWIRE_RUNTIME_DIR"], "/run/pipewire")
 
+    def test_mpris_app_gets_systemd_proxy_socket_and_filtered_bus(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = make_root(base)
+            install_test_manifest(root, caps=["display.window", "audio.playback", "media.player"])
+            bundle = root / "usr/lib/bigos/apps/com.bigos.music"
+            (bundle / "main.py").chmod(0o755)
+            with mock.patch("bigos.appctl.os.geteuid", return_value=0), \
+                 mock.patch("bigos.appctl.os.chown"):
+                appctl.install_bundle(bundle, None, root / "keys", root=root, verify=False)
+            dropin = (root / "etc/systemd/system/bigos-app@com.bigos.music.service.d/user.conf").read_text()
+            self.assertIn("Requires=bigos-dbus-proxy@com.bigos.music.service", dropin)
+            self.assertIn("After=bigos-dbus-proxy@com.bigos.music.service", dropin)
+            self.assertIn(
+                "BindPaths=/run/bigos-proxy-com.bigos.music/session.sock:"
+                "/run/bigos-app-com.bigos.music/xdg-session.sock",
+                dropin,
+            )
+            private = base / "run-app"
+            private.mkdir()
+            (private / "wayland-0").write_text("")
+            (private / "pipewire-0").write_text("")
+            (private / "xdg-session.sock").write_text("")
+            with mock.patch.dict(os.environ, {"RUNTIME_DIRECTORY": str(private)}):
+                _man, plan, _uid = launcher.plan_for_app("com.bigos.music", root=root, verify=False)
+            self.assertTrue(plan.session_proxy_managed)
+            self.assertIn("--own=org.mpris.MediaPlayer2.com.bigos.music", plan.session_proxy_argv)
+            self.assertIn("DBUS_SESSION_BUS_ADDRESS", plan.env)
+            joined = " ".join(plan.bwrap_argv())
+            self.assertIn("--bind " + str(private / "xdg-session.sock") + " /run/bigos/bus", joined)
+
 
 class AppFilesCliAndSourceTests(unittest.TestCase):
     def test_cli_files_exist_and_scripts_compile(self):
@@ -288,6 +320,7 @@ class MusicAppTests(unittest.TestCase):
         self.assertEqual(man.pipewire, "playback")
         self.assertFalse(man.network)
         self.assertEqual(man.dbus_session_talk, ())
+        self.assertEqual(man.own_names, ("org.mpris.MediaPlayer2.com.bigos.music",))
         self.assertEqual(len(man.files), 1)
         slot = man.files[0]
         self.assertEqual((slot.id, slot.directory, slot.access), ("music", "/music", "read-only"))

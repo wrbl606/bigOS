@@ -36,6 +36,7 @@ class SandboxPlan:
     session_proxy_argv: list[str] = field(default_factory=list)
     system_proxy_argv: list[str] = field(default_factory=list)
     seccomp_bytes: bytes = b""
+    session_proxy_managed: bool = False
     scope_properties: dict[str, str] = field(default_factory=dict)
     security_context: str = ""
     extra_mounts: list[list[str]] = field(default_factory=list)
@@ -77,6 +78,13 @@ def _proxy_argv(bus_address: str, socket_path: str, talk: tuple[str, ...], own: 
     return argv
 
 
+def session_bus_proxy_argv(manifest: Manifest, socket_path: str | Path,
+                           bus_socket: str | Path) -> list[str]:
+    """Filtered xdg-dbus-proxy argv for a manifest's session-bus policy."""
+    return _proxy_argv(f"unix:path={bus_socket}", str(socket_path),
+                       manifest.dbus_session_talk, manifest.own_names)
+
+
 def _device_quirks(root: Path) -> dict[str, str]:
     """Read the device layer's allow-listed graphics environment, if any."""
     path = root / DEVICE_QUIRKS_ENV
@@ -106,6 +114,7 @@ def plan_sandbox(manifest: Manifest, *, app_uid: int, app_gid: int | None = None
                  wayland_socket: str | Path | None = None,
                  pipewire_socket: str | Path | None = None,
                  bus_proxy_socket: str | Path | None = None,
+                 session_proxy_managed: bool = False,
                  shell_uid: int | None = None,
                  bwrap: str = "bwrap") -> SandboxPlan:
     """Build the complete sandbox plan from a verified manifest.
@@ -140,8 +149,7 @@ def plan_sandbox(manifest: Manifest, *, app_uid: int, app_gid: int | None = None
 
     session_proxy: list[str] = []
     if session_talk or own:
-        session_proxy = _proxy_argv(f"unix:path={runtime}/bus", str(bus_proxy_socket),
-                                    session_talk, own)
+        session_proxy = session_bus_proxy_argv(manifest, bus_proxy_socket, runtime / "bus")
     system_proxy: list[str] = []
     if system_talk:
         system_proxy = _proxy_argv("unix:path=/run/dbus/system_bus_socket",
@@ -261,6 +269,7 @@ def plan_sandbox(manifest: Manifest, *, app_uid: int, app_gid: int | None = None
         bwrap_argv_template=argv,
         env=env,
         session_proxy_argv=session_proxy,
+        session_proxy_managed=session_proxy_managed,
         system_proxy_argv=system_proxy,
         seccomp_bytes=filter_bytes,
         scope_properties={

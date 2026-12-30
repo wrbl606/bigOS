@@ -1,7 +1,7 @@
 [Unit]
 Description=bigOS first-boot passcode provisioning (no default credentials)
 DefaultDependencies=no
-After=local-fs.target zrn-passcoded.service zboot-usb-gadget.service
+After=local-fs.target zrn-passcoded.service bigos-usbd.service
 Wants=zrn-passcoded.service
 Before=greetd.service
 ConditionPathExists=!/var/lib/bigos/provisioned

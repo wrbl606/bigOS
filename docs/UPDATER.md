@@ -124,8 +124,8 @@ changes.
   ignore `FLUTTER_ENGINE_SWITCH_*` environment flags.
 - For 60 fps on starlte, the device quirks use `PAN_MAX_AFBC_PACKING_RATIO=0`
   (without `PAN_MESA_DEBUG=noafbc`, which costs ~12x on desktop GL),
-  the runner's optional `BIGOS_FLUTTER_BUFFER_SCALE` cap (disabled while Phosh
-  is the default; it needs a Phoc-compatible orientation fix), and
+  the runner's optional `BIGOS_FLUTTER_BUFFER_SCALE` cap (disabled in the
+  starlte quirks for now), and
   `BIGOS_FLUTTER_SEPARATE_UI_THREAD=1` (Dart UI isolate off GTK's main thread).
   The optional `BIGOS_FRAME_STATS=true` Dart define logs per-second frame
   timings to the journal for diagnostics.

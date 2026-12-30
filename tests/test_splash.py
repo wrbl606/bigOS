@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class SplashTests(unittest.TestCase):
     def test_logo_is_bigos_with_bold_os_and_no_service_tree(self):
-        src = (ROOT / "ztmetro/splash/ztos-splash.c").read_text()
+        src = (ROOT / "services/system/splash/ztos-splash.c").read_text()
         self.assertIn('pango_layout_set_markup(layout, "big<b>os</b>", -1)', src)
         self.assertNotIn('pango_layout_set_text(layout, "ztOS"', src)
         self.assertIn("paint_loading", src)
@@ -41,7 +41,7 @@ class SplashTests(unittest.TestCase):
             self.skipTest("host lacks cairo/pangocairo/libsystemd development files")
         subprocess.run([
             "gcc", "-fsyntax-only", "-std=c11", "-Wall", "-Wno-unused-parameter",
-            str(ROOT / "ztmetro/splash/ztos-splash.c"),
+            str(ROOT / "services/system/splash/ztos-splash.c"),
             *subprocess.run(["pkg-config", "--cflags", "cairo", "pangocairo", "libsystemd"],
                             capture_output=True, text=True, check=True).stdout.split(),
         ], check=True)

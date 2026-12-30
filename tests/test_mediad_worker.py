@@ -1,9 +1,12 @@
+import os
 import socket
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from bigos import artwork, mediad, portal, worker
+from bigos import artwork, avrcp, media_keys, mediad, mediad_daemon, portal, worker
 
 
 class MediaPolicyTests(unittest.TestCase):
@@ -17,7 +20,7 @@ class MediaPolicyTests(unittest.TestCase):
         pol = mediad.MediaPolicy()
         pol.set_active_player("org.mpris.MediaPlayer2.bigos.worker")
         pol.set_locked(True)
-        for allowed in ("PlayPause", "Next", "Previous", "Seek"):
+        for allowed in ("PlayPause", "Play", "Pause", "Stop", "Next", "Previous", "Seek"):
             self.assertTrue(pol.dispatch(allowed))
         for blocked in ("Raise", "OpenUri", "Quit", "SetPosition"):
             with self.assertRaises(PermissionError):
@@ -53,6 +56,27 @@ class MediaPolicyTests(unittest.TestCase):
         self.assertTrue(mediad.MediaPolicy.role_allowed("Communication", 1000, 1000))
         self.assertTrue(mediad.MediaPolicy.role_allowed("Alarm", 0, 1000))
 
+    def test_avrcp_metadata_fields_are_bounded_and_typed(self):
+        fields = mediad.avrcp_metadata_fields({
+            "xesam:title": "Track",
+            "xesam:artist": ["Artist", 7],
+            "xesam:album": "Album",
+            "xesam:genre": ["Pop"],
+            "mpris:length": 123000000,
+            "xesam:trackNumber": 4,
+            "mpris:artUrl": "file:///etc/shadow",
+            "xesam:url": "file:///secret",
+        })
+        self.assertEqual(fields, [
+            ("xesam:title", "s", "Track"),
+            ("xesam:artist", "as", ["Artist", "7"]),
+            ("xesam:album", "s", "Album"),
+            ("xesam:genre", "as", ["Pop"]),
+            ("mpris:length", "x", 123000000),
+            ("xesam:trackNumber", "i", 4),
+        ])
+        self.assertEqual(mediad.avrcp_metadata_fields("bad"), [])
+
     def test_ipc_host_only_and_lock_enforcement(self):
         pol = mediad.MediaPolicy()
         pol.set_locked(True)
@@ -73,6 +97,294 @@ class MediaPolicyTests(unittest.TestCase):
             self.assertIn(b'"ok": false', response)
         finally:
             a.close(); b.close()
+
+
+class MediaKeysTests(unittest.TestCase):
+    def test_linux_key_capability_bitmap(self):
+        # gpio-keys on starlte: KEY_VOLUMEDOWN (114), KEY_VOLUMEUP (115),
+        # KEY_POWER (116), KEY_CAMERA (212).
+        bitmap = "100000 0 1c000000000000 0"
+        self.assertTrue(media_keys.bitmap_has(bitmap, 114))
+        self.assertTrue(media_keys.bitmap_has(bitmap, 115))
+        self.assertTrue(media_keys.bitmap_has(bitmap, 116))
+        self.assertTrue(media_keys.bitmap_has(bitmap, 212))
+        self.assertFalse(media_keys.bitmap_has(bitmap, 113))
+        self.assertFalse(media_keys.bitmap_has("", 114))
+
+    def test_volume_inputs_need_both_keys(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, key in (("event0", "100000 0 1c000000000000 0"), ("event1", "0")):
+                cap = root / "sys/class/input" / name / "device/capabilities"
+                cap.mkdir(parents=True)
+                (cap / "key").write_text(key)
+            paths = media_keys.volume_input_paths(root / "sys/class/input", root / "dev/input")
+            self.assertEqual(paths, [str(root / "dev/input/event0")])
+
+    def test_decode_input_events(self):
+        raw = (
+            media_keys.EVENT.pack(0, 0, media_keys.EV_KEY, media_keys.KEY_VOLUMEUP, 1)
+            + media_keys.EVENT.pack(0, 1, 1, media_keys.KEY_VOLUMEDOWN, 0)
+        )
+        self.assertEqual(list(media_keys.decode_events(raw)), [
+            (media_keys.EV_KEY, media_keys.KEY_VOLUMEUP, 1),
+            (media_keys.EV_KEY, media_keys.KEY_VOLUMEDOWN, 0),
+        ])
+
+    def test_adjust_default_sink_matches_denial_step(self):
+        calls = []
+        self.assertTrue(media_keys.adjust_default_sink(1, run=calls.append))
+        self.assertEqual(calls, [
+            ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"],
+            ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"],
+        ])
+        calls.clear()
+        self.assertTrue(media_keys.adjust_default_sink(-1, run=calls.append))
+        self.assertEqual(calls, [
+            ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%-"],
+        ])
+        self.assertFalse(media_keys.adjust_default_sink(0, run=calls.append))
+
+    def test_hardware_inputs_include_bixby_node(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, key in (
+                ("event0", "100000 0 1c000000000000 0"),  # volume pair + camera
+                ("event1", "100000 0 0 0"),               # camera/Bixby only
+                ("event2", "0"),                          # unrelated
+            ):
+                cap = root / "sys/class/input" / name / "device/capabilities"
+                cap.mkdir(parents=True)
+                (cap / "key").write_text(key)
+            sysfs = root / "sys/class/input"
+            dev = root / "dev/input"
+            self.assertEqual(
+                media_keys.volume_input_paths(sysfs, dev),
+                [str(dev / "event0")],
+            )
+            self.assertEqual(
+                media_keys.hardware_input_paths(sysfs, dev),
+                [str(dev / "event0"), str(dev / "event1")],
+            )
+
+    def test_bixby_action_choice(self):
+        player = "org.mpris.MediaPlayer2.com.bigos.music"
+        self.assertEqual(
+            media_keys.bixby_action(None, "Stopped", False),
+            media_keys.BIXBY_LAUNCH,
+        )
+        self.assertEqual(
+            media_keys.bixby_action(player, "Stopped", False),
+            media_keys.BIXBY_RAISE,
+        )
+        self.assertEqual(
+            media_keys.bixby_action(player, "Stopped", True),
+            media_keys.BIXBY_LAUNCH,
+        )
+        for status in ("Playing", "Paused"):
+            for locked in (False, True):
+                self.assertEqual(
+                    media_keys.bixby_action(player, status, locked),
+                    media_keys.BIXBY_PLAYPAUSE,
+                )
+
+    def test_launch_music_app_uses_sandbox_launcher(self):
+        calls = []
+        self.assertTrue(media_keys.launch_music_app(run=calls.append))
+        self.assertEqual(calls, [[media_keys.APP_LAUNCHER, media_keys.MUSIC_APP_ID]])
+
+    def test_watcher_adjusts_only_while_locked(self):
+        read_fd, write_fd = os.pipe()
+        adjusted = []
+        watcher = media_keys.VolumeKeyWatcher(
+            is_locked=lambda: True,
+            adjust=adjusted.append,
+            paths=["/dev/input/test-unused"],
+        )
+        try:
+            with mock.patch("bigos.media_keys.os.open", return_value=read_fd):
+                self.assertTrue(watcher.start())
+            os.write(write_fd, media_keys.EVENT.pack(
+                0, 0, media_keys.EV_KEY, media_keys.KEY_VOLUMEUP, 1
+            ))
+            deadline = time.time() + 2.0
+            while not adjusted and time.time() < deadline:
+                time.sleep(0.02)
+            self.assertEqual(adjusted, [1])
+        finally:
+            watcher.stop()
+            try:
+                os.close(write_fd)
+            except OSError:
+                pass
+
+    def test_watcher_dispatches_bixby_regardless_of_lock(self):
+        read_fd, write_fd = os.pipe()
+        adjusted = []
+        bixby = []
+        watcher = media_keys.VolumeKeyWatcher(
+            is_locked=lambda: False,
+            adjust=adjusted.append,
+            on_bixby=lambda: bixby.append(True),
+            paths=["/dev/input/test-unused"],
+        )
+        try:
+            with mock.patch("bigos.media_keys.os.open", return_value=read_fd):
+                self.assertTrue(watcher.start())
+            os.write(write_fd, media_keys.EVENT.pack(
+                0, 0, media_keys.EV_KEY, media_keys.KEY_CAMERA, 1
+            ))
+            deadline = time.time() + 2.0
+            while not bixby and time.time() < deadline:
+                time.sleep(0.02)
+            self.assertEqual(bixby, [True])
+            self.assertEqual(adjusted, [])
+        finally:
+            watcher.stop()
+            try:
+                os.close(write_fd)
+            except OSError:
+                pass
+
+
+class BixbyKeyRoutingTests(unittest.TestCase):
+    PLAYER = "org.mpris.MediaPlayer2.com.bigos.music"
+
+    def _daemon(self):
+        return mediad_daemon.MediadDaemon(
+            socket_path="/tmp/unused-bigos-bixby.sock",
+            lock_marker="/tmp/unused-bigos-lock",
+        )
+
+    def test_playing_toggles_playpause_without_launching(self):
+        daemon = self._daemon()
+        daemon.policy.set_active_player(self.PLAYER)
+        daemon.policy.update_player("Playing", {})
+        calls = []
+        with mock.patch.object(
+            daemon, "_call_active", side_effect=lambda method, params=None: calls.append(method) or True
+        ), mock.patch("bigos.mediad_daemon.launch_music_app") as launch:
+            daemon._on_bixby()
+        self.assertEqual(calls, ["PlayPause"])
+        launch.assert_not_called()
+
+    def test_paused_toggles_even_when_locked(self):
+        daemon = self._daemon()
+        daemon.policy.set_active_player(self.PLAYER)
+        daemon.policy.update_player("Paused", {})
+        daemon.policy.set_locked(True)
+        calls = []
+        with mock.patch.object(
+            daemon, "_call_active", side_effect=lambda method, params=None: calls.append(method) or True
+        ), mock.patch("bigos.mediad_daemon.launch_music_app") as launch:
+            daemon._on_bixby()
+        self.assertEqual(calls, ["PlayPause"])
+        launch.assert_not_called()
+
+    def test_no_active_player_launches_music(self):
+        daemon = self._daemon()
+        with mock.patch.object(daemon, "_call_active") as call, mock.patch(
+            "bigos.mediad_daemon.launch_music_app"
+        ) as launch:
+            daemon._on_bixby()
+        call.assert_not_called()
+        launch.assert_called_once()
+
+    def test_stopped_player_raises_unlocked_and_launches_locked(self):
+        daemon = self._daemon()
+        daemon.policy.set_active_player(self.PLAYER)
+        daemon.policy.update_player("Stopped", {})
+        calls = []
+        with mock.patch.object(
+            daemon, "_call_active", side_effect=lambda method, params=None: calls.append(method) or True
+        ), mock.patch("bigos.mediad_daemon.launch_music_app") as launch:
+            daemon.policy.set_locked(False)
+            daemon._on_bixby()
+            launch.assert_not_called()
+            daemon.policy.set_locked(True)
+            daemon._on_bixby()
+            launch.assert_called_once()
+        self.assertEqual(calls, ["Raise"])
+
+    def test_failed_playpause_falls_back_to_launching_music(self):
+        daemon = self._daemon()
+        daemon.policy.set_active_player(self.PLAYER)
+        daemon.policy.update_player("Playing", {})
+        with mock.patch.object(daemon, "_call_active", return_value=False), mock.patch(
+            "bigos.mediad_daemon.launch_music_app"
+        ) as launch:
+            daemon._on_bixby()
+        launch.assert_called_once()
+
+
+class _FakeInvocation:
+    def __init__(self):
+        self.value = None
+        self.error = None
+
+    def return_value(self, parameters=None):
+        self.value = parameters
+
+    def return_dbus_error(self, name, message):
+        self.error = (name, message)
+
+
+@unittest.skipUnless(avrcp.HAVE_GIO, "PyGObject is unavailable")
+class AvrcpBridgeTests(unittest.TestCase):
+    def test_only_bluez_may_call_transport_and_arguments_are_forwarded(self):
+        calls = []
+        bridge = avrcp.AvrcpBridge(
+            None,
+            lambda method, params, arg: calls.append((method, params, arg)) or True,
+            lambda: {},
+        )
+        bridge._bluez_owner = ":1.42"
+        inv = _FakeInvocation()
+        bridge._on_method_call(
+            None, ":1.99", avrcp.AVRCP_OBJECT_PATH, avrcp.MPRIS_PLAYER_IFACE,
+            "Play", avrcp.GLib.Variant("()", ()), inv,
+        )
+        self.assertEqual(inv.error[0], "org.freedesktop.DBus.Error.AccessDenied")
+        self.assertEqual(calls, [])
+
+        inv = _FakeInvocation()
+        bridge._on_method_call(
+            None, ":1.42", avrcp.AVRCP_OBJECT_PATH, avrcp.MPRIS_PLAYER_IFACE,
+            "Seek", avrcp.GLib.Variant("(x)", (-500000,)), inv,
+        )
+        self.assertIsNotNone(inv.value)
+        self.assertEqual(calls, [
+            ("Seek", avrcp.GLib.Variant("(x)", (-500000,)), -500000),
+        ])
+
+        calls.clear()
+        inv = _FakeInvocation()
+        bridge._on_method_call(
+            None, ":1.42", avrcp.AVRCP_OBJECT_PATH, avrcp.MPRIS_PLAYER_IFACE,
+            "Next", avrcp.GLib.Variant("()", ()), inv,
+        )
+        self.assertIsNotNone(inv.value)
+        self.assertEqual(calls, [("Next", None, None)])
+
+    def test_daemon_properties_strip_artwork_and_map_metadata(self):
+        daemon = mediad_daemon.MediadDaemon(
+            socket_path="/tmp/unused-bigos-avrcp.sock",
+            lock_marker="/tmp/unused-bigos-lock",
+        )
+        daemon.policy.update_player("Playing", {
+            "xesam:title": "Track",
+            "xesam:artist": ["Artist"],
+            "mpris:length": 5000000,
+            "mpris:artUrl": "file:///etc/shadow",
+        })
+        props = daemon._avrcp_properties()
+        self.assertEqual(props["PlaybackStatus"].unpack(), "Playing")
+        meta = props["Metadata"].unpack()
+        self.assertEqual(meta["xesam:title"], "Track")
+        self.assertNotIn("mpris:artUrl", meta)
+        self.assertTrue(props["CanControl"].unpack())
+        self.assertTrue(props["CanPlay"].unpack())
+        self.assertTrue(props["CanPause"].unpack())
 
 
 class PortalTests(unittest.TestCase):

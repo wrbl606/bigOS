@@ -18,7 +18,7 @@ to the per-app `/data` directory, and the sandbox keeps its dedicated UID,
 bubblewrap/seccomp/D-Bus isolation and private state.
 
 The binaries are copied from the Arch Linux ARM packages installed for the
-Phosh session; shared libraries, GSettings schemas, icons and translations
+Denial session; shared libraries, GSettings schemas, icons and translations
 remain in read-only `/usr`.
 
 ## Build and install
@@ -41,7 +41,7 @@ phone with `bigos-appctl install --bundle ... --manifest ... --pubkey-dir
 
 ## Verified
 
-On the S9/Phosh phone, all five bundles launch as their dedicated app UIDs
+On the S9/Denial phone, all five bundles launch as their dedicated app UIDs
 under bwrap/seccomp (UIDs 20004–20008) and their local `.desktop` entries
 replace the system entries in `/usr/local/share/applications`.
 
@@ -50,7 +50,7 @@ replace the system entries in `/usr/local/share/applications`.
 - **Portal file access is not wired yet.** Text Editor and Image Viewer
   currently use their private `/data` state only; opening host documents and
   photos needs the D-Bus proxy/document-portal bridge discussed in
-  `docs/PHOSH.md`.
+  `docs/DEV_LOOP.md`.
 - **No session-bus notifications yet.** Clocks can run and keep alarms while
   open; background notifications need the same session-bus bridge.
 - Weather has `network.client`; location/GeoClue integration is not available

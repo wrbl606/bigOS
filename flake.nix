@@ -29,7 +29,7 @@
         in
         pkgs.mkShell {
           packages = with pkgs; [
-            # C toolchain and the ztMETRO build
+            # C toolchain and the system service build
             bashInteractive
             coreutils
             findutils

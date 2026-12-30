@@ -1,0 +1,55 @@
+// Pure parser for the /etc/ztoscoru/components list, matching the field handling
+// in services/system/coru/ztoscoru.c (minus the C fixed-size buffer truncation).
+namespace bigos.coru.model
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Module, Unit, Session }
+
+@derive(Eq, Show)
+pub struct Component {
+    pub kind: Kind
+    pub id: str
+    pub arg: str
+    pub title: str
+}
+
+priv fn parse_kind(text: str) -> Option<Kind> {
+    match text {
+        "module" => Option.Some(Kind.Module),
+        "unit" => Option.Some(Kind.Unit),
+        "session" => Option.Some(Kind.Session),
+        _ => Option.None,
+    }
+}
+
+pub fn parse_components(text: str) -> Vec<Component> {
+    let out: Vec<Component> = []
+    for line in text.lines() {
+        if line.is_empty() || line.starts_with("#") {
+            continue
+        }
+        let fields = line.split("|")
+        if fields.len() < 2u64 {
+            continue
+        }
+        let kind = parse_kind(fields[0]) ?? continue
+        let id = fields[1].clone()
+        if id.is_empty() {
+            continue
+        }
+        let arg = if fields.len() >= 3u64 && !fields[2].is_empty() {
+            fields[2].clone()
+        } else {
+            id.clone()
+        }
+        let title = if fields.len() > 3u64 {
+            let rest = fields.slice(3u64, fields.len())
+            let joined = std.text.join(rest, "|")
+            if joined.is_empty() { id.clone() } else { joined }
+        } else {
+            id.clone()
+        }
+        out.push(Component { kind, id, arg, title })
+    }
+    out
+}

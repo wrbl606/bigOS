@@ -33,7 +33,7 @@ sudo bigos-app-policy sync --root /path/to/root --profile dev
 
 Unsandboxed user-level apps are not installed from package lists:
 
-- `os/packages/phosh-apps` keeps only the upstream packages whose binaries and
+- `os/packages/gnome-apps` keeps only the upstream packages whose binaries and
   assets are bundled into the signed sandboxed GNOME pilot apps (Calculator,
   Clocks, Text Editor, Image Viewer, Weather). Their unsandboxed desktop
   entries are hidden by the policy unless replaced by an installed bundle.

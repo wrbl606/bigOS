@@ -99,7 +99,7 @@ PY
 fi
 ztos_as_user systemctl --user stop wireplumber.service pipewire.service pipewire.socket
 rmmod snd_zrn_abox
-printf 'screen off\n' > "$ZTOS_RUNTIME_DIR/ztmetro.ctl"
+printf 'screen off\n' > "$ZTOS_RUNTIME_DIR/bigos-session.ctl"
 sleep 2
 echo 0 > $P/dry_run
 # every message up to the firmware call into the console log, and into

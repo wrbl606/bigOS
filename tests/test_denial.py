@@ -19,7 +19,7 @@ class DenialDefaultShellTests(unittest.TestCase):
         self.assertIn("PAN_MAX_AFBC_PACKING_RATIO", text)
         self.assertIn("wayland-0", text)
         self.assertIn("/run/ztos-splash/done", text)
-        self.assertIn("/usr/local/bin/bigos-phosh-session", text)
+        self.assertNotIn("fallback", text.lower())
         subprocess.run(["sh", "-n", str(wrapper)], check=True)
 
     def test_denial_defaults_use_solid_opaque_surfaces(self):
@@ -57,7 +57,8 @@ class DenialDefaultShellTests(unittest.TestCase):
                      "adobe-source-han-sans-cn-fonts", "ddcutil", "xorg-xwayland"):
             self.assertIn(name, pkgs)
         build = (ROOT / "installer/ztos_installer/build.py").read_text()
-        self.assertIn('OS / "packages" / "phosh-apps"', build)
+        self.assertIn('OS / "packages" / "gnome-apps"', build)
+        self.assertIn('cpin "$SRC/services/system"', build)
 
     def test_denial_pam_and_passcode_allowlist(self):
         pam = (ROOT / "rootfs/overlay/etc/pam.d/denial").read_text()

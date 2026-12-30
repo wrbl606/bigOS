@@ -57,7 +57,7 @@ grep -q '^IgnorePkg' "$R/etc/pacman.conf"
 
 W=$R/etc/systemd/system/multi-user.target.wants
 mkdir -p "$W" "$R/etc/systemd/system/getty.target.wants"
-ln -sf /etc/systemd/system/zboot-usb-gadget.service "$W/zboot-usb-gadget.service"
+ln -sf /etc/systemd/system/bigos-usbd.service "$W/bigos-usbd.service"
 ln -sf /etc/systemd/system/zboot-firstboot.service "$W/zboot-firstboot.service"
 ln -sf /usr/lib/systemd/system/serial-getty@.service "$R/etc/systemd/system/getty.target.wants/serial-getty@ttyGS0.service"
 # no suspend: the big cores do not come back from it on this kernel

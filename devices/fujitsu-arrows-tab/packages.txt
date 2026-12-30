@@ -11,7 +11,7 @@ mkinitcpio
 btrfs-progs
 dosfstools
 
-# the GPU (i915; ztMETRO and apps draw with OpenGL ES through mesa) and video
+# the GPU (i915; the compositor and apps draw through mesa) and video
 mesa
 vulkan-intel
 intel-media-driver
@@ -21,7 +21,7 @@ libva-utils
 sof-firmware
 alsa-ucm-conf
 
-# the accelerometer for the turn (ztmetro's zrn-iio-orient), Bluetooth
+# the accelerometer for automatic rotation (iio-sensor-proxy), Bluetooth
 iio-sensor-proxy
 bluez
 bluez-utils

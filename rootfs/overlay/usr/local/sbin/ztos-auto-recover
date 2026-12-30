@@ -21,7 +21,7 @@ if [ "${1:-}" = --dry-run ]; then
 	printf '%s\n' 'dry-run: emit failed units and last 100 journal lines to kmsg' \
 		'remount / read-only; run e2fsck -f -y on findmnt source for /' \
 		'mount CACHE read-write and persist attempt count outside root; save e2fsck log' \
-	'reboot for attempts 1-2; on attempt 3 isolate graphical.target and mark ztMETRO notification'
+	'reboot for attempts 1-2; on attempt 3 isolate graphical.target and mark Denial notification'
 	exit 0
 fi
 

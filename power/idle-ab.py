@@ -18,7 +18,7 @@ import ztos_user
 
 BATTERY = Path("/sys/class/power_supply/max170xx_battery")
 STATUS = Path("/run/zrnperfd.status")
-CTL = ztos_user.runtime('ztmetro.ctl')
+CTL = ztos_user.runtime('bigos-session.ctl')
 
 
 def read(path):

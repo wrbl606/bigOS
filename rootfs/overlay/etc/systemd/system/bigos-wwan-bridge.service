@@ -1,5 +1,5 @@
 [Unit]
-Description=bigOS cellular status bridge for Phosh (ztOSIAL Modem1 to ModemManager D-Bus)
+Description=bigOS cellular status bridge (ztOSIAL Modem1 to ModemManager D-Bus)
 After=dbus.service ztos-iald.service
 Before=greetd.service
 Wants=dbus.service ztos-iald.service

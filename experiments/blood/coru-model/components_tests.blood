@@ -1,0 +1,24 @@
+namespace bigos.coru.model.tests
+
+test "components parser reads comments, blank lines and defaults like ztoscoru" {
+    let text = "# comment\n\nmodule|zrn_led|zrn-led|Notification light\nunit|ztoscirrusaudio.service||ztOSCirrusAudio\nsession|deniald||Denial\nunit|zrnperfd.service\nunit|ztos-extra|arg|Title|with|pipes\nbogus|skipme||Ignored\nmodule||zrn-empty|Ignored\nunit|onlyid||\n";
+    let got = bigos.coru.model.parse_components(text)
+    assert got.len() == 6u64
+    assert got[0].kind is .Module && got[0].id == "zrn_led" && got[0].arg == "zrn-led" && got[0].title == "Notification light"
+    assert got[1].kind is .Unit && got[1].id == "ztoscirrusaudio.service" && got[1].arg == "ztoscirrusaudio.service" && got[1].title == "ztOSCirrusAudio"
+    assert got[2].kind is .Session && got[2].id == "deniald" && got[2].arg == "deniald" && got[2].title == "Denial"
+    assert got[3].id == "zrnperfd.service" && got[3].arg == "zrnperfd.service" && got[3].title == "zrnperfd.service"
+    assert got[4].id == "ztos-extra" && got[4].arg == "arg" && got[4].title == "Title|with|pipes"
+    assert got[5].id == "onlyid" && got[5].arg == "onlyid" && got[5].title == "onlyid"
+}
+
+test "components parser matches the checked-in ztoscoru list" {
+    let text = "# ztOSCOR-U list\nmodule|zrn_led|zrn-led|Notification light\nmodule|zrn_haptic|zrn-haptic|Vibration motor\nmodule|zrn_hotplug|zrn-hotplug|Core power\nunit|ztoscirrusaudio.service||ztOSCirrusAudio\nunit|ztoscsf-sensorhub.service||ztOSCoreSensorFramework: sensor hub\nunit|ztoscsf-sensord.service||ztOSCoreSensorFramework: sensors\nunit|ztoscorenetworking-modem.service||ztOSCoreNetworking: modem\nunit|ztoscorenetworking.service||ztOSCoreNetworking: calls, messages, data\nunit|zrnperfd.service||Performance\nsession|deniald||Denial\n";
+    let got = bigos.coru.model.parse_components(text)
+    assert got.len() == 10u64
+    let modules = got.filter { c => c.kind is .Module }.len()
+    let units = got.filter { c => c.kind is .Unit }.len()
+    let sessions = got.filter { c => c.kind is .Session }.len()
+    assert modules == 3u64 && units == 6u64 && sessions == 1u64
+    assert got[9].id == "deniald" && got[9].title == "Denial"
+}

@@ -62,7 +62,7 @@ def gate_device() -> list[str]:
     if quirks.get("PAN_MESA_DEBUG") == "noafbc":
         errors.append("starlte graphics-quirks.env must not disable AFBC with PAN_MESA_DEBUG=noafbc")
     if "BIGOS_FLUTTER_BUFFER_SCALE" in quirks:
-        errors.append("starlte BIGOS_FLUTTER_BUFFER_SCALE is disabled under Phoc")
+        errors.append("starlte BIGOS_FLUTTER_BUFFER_SCALE should stay disabled")
     if quirks.get("BIGOS_FLUTTER_SEPARATE_UI_THREAD") != "1":
         errors.append("starlte graphics-quirks.env missing BIGOS_FLUTTER_SEPARATE_UI_THREAD=1")
     guards = device.load_driver_guards(starlte)
@@ -108,6 +108,22 @@ def gate_profile(selected: str) -> list[str]:
             errors.append("rescue scripts must live only under scripts/dev/")
         if not (ROOT / "scripts/dev/ssh-pw.py").exists() or (ROOT / "scripts/ssh-pw.py").exists():
             errors.append("password SSH script must live only under scripts/dev/")
+    # USB mode profiles must distinguish consumer profiles from future
+    # dev-only modes, and lock-sensitive functions must be marked as such.
+    from bigos import usbmode
+    for name in usbmode.PROFILES:
+        required = usbmode.PROFILE_REQUIRES_BUILD.get(name)
+        if required not in ("prod", "dev"):
+            errors.append(f"usbmode: profile {name!r} has invalid build requirement {required!r}")
+            continue
+        if usbmode.profile_allowed(name, "prod") != (required == "prod"):
+            errors.append(f"usbmode: profile {name!r} prod gate is inconsistent")
+        if not usbmode.profile_allowed(name, "dev"):
+            errors.append(f"usbmode: profile {name!r} is hidden from dev")
+    if not usbmode.FUNCTIONS["mtp"].requires_unlocked:
+        errors.append("usbmode: MTP function must require an unlocked session")
+    if not usbmode.profile_needs_unlock("default"):
+        errors.append("usbmode: default profile must be lock-gated through MTP")
     errors.extend(verify_floors.check_static(ROOT))
     return errors
 

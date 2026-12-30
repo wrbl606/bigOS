@@ -13,7 +13,7 @@ leveler (LSP compressor), stereo widener, crossfeed, optional HRTF virtual
 speakers (PipeWire's builtin sofa spatializer + libmysofa), LSP limiter, and a
 bit-exact dry/wet mixer that is the bypass.
 
-Settings live in ~/.config/ztmetro/sound.json, one profile each for the
+Settings live in ~/.config/bigos/sound.json, one profile each for the
 speaker, headphones and bluetooth; the profile follows the real output.
 Apps (ztsound) send one-line datagrams to $XDG_RUNTIME_DIR/ztos-sound.sock;
 parameter changes go to the running graph (no reload) through one persistent
@@ -42,7 +42,7 @@ import sys
 import time
 
 HOME = os.path.expanduser("~")
-CONFIG = os.path.join(HOME, ".config/ztmetro/sound.json")
+CONFIG = os.path.join(HOME, ".config/bigos/sound.json")
 RUN = os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid())
 SOCK = os.path.join(RUN, "ztos-sound.sock")
 STATE = os.path.join(RUN, "ztos-sound-state.json")

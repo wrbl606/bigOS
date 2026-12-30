@@ -1,9 +1,9 @@
 # bigOS Music
 
-A small sandboxed music player for bigOS (Phosh and DenialWM).
+A small sandboxed music player for bigOS (Denial).
 
 - App ID: `com.bigos.music`
-- Capabilities: `display.window`, `audio.playback`
+- Capabilities: `display.window`, `audio.playback`, `media.player` (MPRIS2 on the filtered session bus)
 - File slot: `music` → read-only `/music` inside the sandbox
 - Accepted files: audio MIME types and `.mp3`, `.flac`, `.ogg`, `.oga`,
   `.opus`, `.wav`, `.m4a`, `.aac`

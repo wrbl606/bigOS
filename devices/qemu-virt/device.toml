@@ -38,11 +38,6 @@ sparse = false
 [userspace]
 daemons = ["ztos-iald", "bigos-hwguard"]
 
-[ztmetro]
-scale = 1.0
-vibrator = "none"
-rotation = 0
-
 [android]
 binder = "binderfs"
 gralloc = "gbm"

@@ -2,7 +2,7 @@
 
 This directory is split into a reusable package layer and a bigOS-only runtime
 layer. Nura/pmaports and Cheip can consume the reusable layer without taking
-bigOS's Arch rootfs, systemd services, Denial/Phosh session or security spine.
+bigOS's Arch rootfs, systemd services, Denial session or security spine.
 
 ## Reusable package layer
 

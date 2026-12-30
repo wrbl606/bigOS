@@ -3,8 +3,8 @@
 This guide installs **ztOS BETA-1.3**. The release version is recorded in the
 repository's `VERSION` file.
 
-ztOS is a phone operating system: the ztMETRO shell on Arch Linux ARM, with
-its own apps, an updater and the ztOS SDK. `ztos` builds it and installs it,
+bigOS is a phone operating system on Arch Linux ARM: the Denial shell,
+signed app bundles, an updater, and its hardware/system services. `ztos` builds it and installs it,
 either into an emulator on your computer or onto a Samsung Galaxy S9.
 
 ```
@@ -183,7 +183,7 @@ is; rebuild it from the current source to include later kernel fixes.
 
 | | |
 |---|---|
-| Shell | ztMETRO, and only ztMETRO: no other desktop is installed |
+| Shell | Denial, and only Denial: no other desktop is installed |
 | First start | Welcome: Start and tiles, getting around (back, the app switcher, the action centre, the keyboard), your apps, making apps |
 | Apps | Settings, Files, Music UI, GNOME Terminal, browser build hook; bundled Phone/Messaging/People/DevTest/App Store and PySide6 SDK were dropped in the bigOS fork |
 | Updates | Signed `bigos-updated` service + sandboxed Flutter `com.bigos.updates` app (see `docs/UPDATER.md`) |
@@ -215,7 +215,7 @@ with `ZTOS_DEVICE=<path>`.
    mapped onto your subordinate IDs).
 2. Runs ARM `pacman` in a chroot through qemu-user to install the packages in
    `os/packages/`.
-3. Builds ztMETRO from `ztmetro/` inside the system and installs the bigOS
+3. Builds bigOS system services from `services/system/` inside the system and installs
    security spine from `bigos/`.
 4. Adds `os/overlay/` (identity, session, tiles, fonts) and the target's own
    overlay (`devices/<id>/` + `device.toml`), plus the rootfs overlay.

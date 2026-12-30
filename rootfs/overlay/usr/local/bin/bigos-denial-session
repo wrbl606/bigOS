@@ -7,11 +7,11 @@ for i in 4 3 2 1; do [ -f "$log.$i" ] && mv -f "$log.$i" "$log.$((i+1))"; done
 [ -f "$log" ] && mv "$log" "$log.1"
 say() { echo "$(date '+%F %T') bigos-denial-session: $*" >> "$log"; }
 
-# Denial is the default bigOS shell; keep the Phosh session available as a
-# fallback on targets that do not ship the Denial packages yet.
+# Denial is bigOS's only graphical shell.
 if [ ! -x /usr/bin/denial-session ]; then
-	say "denial-session not installed; falling back to bigos-phosh-session"
-	exec /usr/local/bin/bigos-phosh-session "$@"
+	say "denial-session not installed"
+	echo "bigos-denial-session: /usr/bin/denial-session is not installed" >&2
+	exit 127
 fi
 
 export XDG_SESSION_TYPE=wayland

@@ -191,13 +191,6 @@ class ProvisioningSourceTests(unittest.TestCase):
         self.assertNotIn("%wheel", rule)
         self.assertNotIn("NOPASSWD", rule)
 
-    def test_wifi_suspend_is_restored_after_reboot(self):
-        src = (ROOT / "ztmetro/ztmetro.c").read_text()
-        self.assertIn("wifi-suspended", src)
-        self.assertIn("wifi_mark_suspended();", src)
-        self.assertIn("wifi_restore_radio(server, server->wifi_suspended_by_sleep);", src)
-        self.assertIn("wifi_restore_radio(server, false);", src)
-
     def test_sound_engine_enabled_for_shell_user_and_idle_module_fixed(self):
         src = (ROOT / "installer/ztos_installer/build.py").read_text()
         self.assertIn('for unit in bigos-mediad ztos-soundd; do', src)
@@ -223,18 +216,18 @@ class ProvisioningSourceTests(unittest.TestCase):
         src = (ROOT / "installer/ztos_installer/build.py").read_text()
         self.assertIn("packages outside core/extra are forbidden", src)
         self.assertIn("for repo in alarm aur; do", src)
-        self.assertIn('rm -rf "$R/usr/src/ztmetro"', src)
+        self.assertIn('rm -rf "$R/usr/src/bigos-services"', src)
         dev = (ROOT / "scripts/dev/make-starlte-dev-image.sh").read_text()
         self.assertIn('for repo in ("alarm", "aur")', dev)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "etc").mkdir(parents=True)
             (root / "etc/pacman.conf").write_text("[options]\n[core]\n[extra]\n[alarm]\n[aur]\n")
-            (root / "usr/src/ztmetro").mkdir(parents=True)
+            (root / "usr/src/bigos-services").mkdir(parents=True)
             errors = vf.check_image(root)
             self.assertTrue(any("[aur]" in e for e in errors), errors)
             self.assertTrue(any("[alarm]" in e for e in errors), errors)
-            self.assertTrue(any("ztmetro build source" in e for e in errors), errors)
+            self.assertTrue(any("bigOS service build source" in e for e in errors), errors)
 
     def test_updater_is_a_sandboxed_flutter_ffi_app(self):
         manifest = (ROOT / "apps/updater/manifest.json").read_text()

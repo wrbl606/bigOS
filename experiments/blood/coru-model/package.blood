@@ -1,0 +1,4 @@
+Package {
+    name: "bigos.coru.model"
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

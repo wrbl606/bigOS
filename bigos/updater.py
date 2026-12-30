@@ -771,7 +771,7 @@ class UpdateEngine:
 def authorize_peer(uid: int, root: str | Path = "/") -> dict[str, Any] | None:
     """Resolve a socket peer UID to a supported role or deny it.
 
-    Shell user UID 1000 is the trusted shell (ztMETRO / maintenance CLI);
+    Shell user UID 1000 is the trusted session user (Denial / maintenance CLI);
     sandboxed app UIDs are allowed only when installed with the explicit
     updates.control capability.  An arbitrary UID claiming the app's name is
     never trusted.

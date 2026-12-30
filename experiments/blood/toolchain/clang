@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Blood 0.0.25 expects a Clang driver. Hosts without a system Clang can point
+# BLOOD_CC at this wrapper, which translates Blood's flags to `zig cc` (Zig 0.16
+# ships Clang 21). It only translates the handful of spellings Zig rejects.
+set -euo pipefail
+
+find_zig() {
+    if [ -n "${ZIG:-}" ] && [ -x "${ZIG}" ]; then
+        printf '%s\n' "${ZIG}"
+        return 0
+    fi
+    if command -v zig >/dev/null 2>&1 && zig version >/dev/null 2>&1; then
+        command -v zig
+        return 0
+    fi
+    shopt -s nullglob
+    local matches=("${HOME}"/.local/share/mise/installs/zig/*/zig)
+    if [ "${#matches[@]}" -gt 0 ]; then
+        printf '%s\n' "${matches[${#matches[@]} - 1]}"
+        return 0
+    fi
+    echo "zig-clang wrapper: set ZIG=/path/to/zig or install Clang 16+" >&2
+    return 1
+}
+
+zig_bin="$(find_zig)"
+args=()
+for arg in "$@"; do
+    case "${arg}" in
+        --) ;; # Blood separates inputs with `--`; Zig 0.16's Clang rejects it.
+        --target=x86_64-unknown-linux-gnu) args+=("--target=x86_64-linux-gnu") ;;
+        --target=aarch64-unknown-linux-gnu) args+=("--target=aarch64-linux-gnu") ;;
+        --target=x86_64-unknown-linux-musl) args+=("--target=x86_64-linux-musl") ;;
+        --target=aarch64-unknown-linux-musl) args+=("--target=aarch64-linux-musl") ;;
+        -target=x86_64-unknown-linux-gnu) args+=("-target=x86_64-linux-gnu") ;;
+        -target=aarch64-unknown-linux-gnu) args+=("-target=aarch64-linux-gnu") ;;
+        -march=x86-64-v3) args+=("-march=x86_64_v3") ;;
+        -march=x86-64-v2) args+=("-march=x86_64_v2") ;;
+        -march=x86-64-v4) args+=("-march=x86_64_v4") ;;
+        -march=x86-64) args+=("-march=x86_64") ;;
+        -Wl,--push-state|-Wl,--pop-state|-Wl,-z,pack-relative-relocs|-Wl,-z,nopack-relative-relocs) ;;
+        *) args+=("${arg}") ;;
+    esac
+done
+
+exec "${zig_bin}" cc "${args[@]}"

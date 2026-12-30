@@ -56,16 +56,33 @@ rmfile() { { exists "$1" && echo "rm $1" >> "$CMDS"; } || true; }
 
 # Latest fixes developed after root.img was built.
 put /usr/local/lib/bigos/firstboot.py "$ROOT/bigos/firstboot.py" 0100644 0 0
-# Updater service, client modules and device identity.
-for mod in manifest.py sandbox.py launcher.py appctl.py accounts.py updater.py updater_daemon.py wwan_bridge.py perf_bridge.py appfiles.py appdesktop.py; do
+# Updater service, media fallback modules, client modules and device identity.
+for mod in manifest.py sandbox.py launcher.py appctl.py accounts.py updater.py updater_daemon.py wwan_bridge.py perf_bridge.py appfiles.py appdesktop.py busproxy.py mediad.py mediad_daemon.py avrcp.py media_keys.py mtp.py usbmode.py usb_agent.py session_lock.py; do
 	put "/usr/local/lib/bigos/$mod" "$ROOT/bigos/$mod" 0100644 0 0
 done
+if ! is_dir /usr/local/lib/bigos/bin; then
+	printf 'mkdir /usr/local/lib/bigos/bin\nsif /usr/local/lib/bigos/bin mode 040755\nsif /usr/local/lib/bigos/bin uid 0\nsif /usr/local/lib/bigos/bin gid 0\n' >> "$CMDS"
+fi
+put /usr/local/lib/bigos/bin/bigos-mediad "$ROOT/prebuilts/mediad/bigos-mediad" 0100755 0 0
+put /usr/local/bin/bigos-mediad "$ROOT/rootfs/overlay/usr/local/bin/bigos-mediad" 0100755 0 0
+put /etc/systemd/user/bigos-mediad.service "$ROOT/rootfs/overlay/etc/systemd/user/bigos-mediad.service" 0100644 0 0
+put /etc/wireplumber/wireplumber.conf.d/60-bigos-bluetooth.conf "$ROOT/rootfs/overlay/etc/wireplumber/wireplumber.conf.d/60-bigos-bluetooth.conf" 0100644 0 0
 put /usr/local/bin/bigos-updated "$ROOT/rootfs/overlay/usr/local/bin/bigos-updated" 0100755 0 0
 put /usr/local/bin/bigos-app-launch "$ROOT/rootfs/overlay/usr/local/bin/bigos-app-launch" 0100755 0 0
 put /usr/local/bin/bigos-app-files "$ROOT/rootfs/overlay/usr/local/bin/bigos-app-files" 0100755 0 0
 put /usr/local/bin/bigos-app-policy "$ROOT/rootfs/overlay/usr/local/bin/bigos-app-policy" 0100755 0 0
 put /etc/systemd/system/bigos-app-policy.service \
 	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-app-policy.service" 0100644 0 0
+put /usr/local/bin/bigos-mtpd "$ROOT/rootfs/overlay/usr/local/bin/bigos-mtpd" 0100755 0 0
+put /usr/local/bin/bigos-usbd "$ROOT/rootfs/overlay/usr/local/bin/bigos-usbd" 0100755 0 0
+put /usr/local/bin/bigos-usb-mode "$ROOT/rootfs/overlay/usr/local/bin/bigos-usb-mode" 0100755 0 0
+put /usr/local/bin/bigos-usb-agent "$ROOT/rootfs/overlay/usr/local/bin/bigos-usb-agent" 0100755 0 0
+put /etc/systemd/system/bigos-usbd.service \
+	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-usbd.service" 0100644 0 0
+put /etc/systemd/user/bigos-usb-agent.service \
+	"$ROOT/rootfs/overlay/etc/systemd/user/bigos-usb-agent.service" 0100644 0 0
+put /usr/local/sbin/zboot-usb-gadget \
+	"$ROOT/rootfs/overlay/usr/local/sbin/zboot-usb-gadget" 0100755 0 0
 put /usr/local/bin/bigos-wwan-bridge "$ROOT/rootfs/overlay/usr/local/bin/bigos-wwan-bridge" 0100755 0 0
 put /etc/systemd/system/bigos-wwan-bridge.service \
 	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-wwan-bridge.service" 0100644 0 0
@@ -74,17 +91,15 @@ put /etc/systemd/system/bigos-perf-bridge.service \
 	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-perf-bridge.service" 0100644 0 0
 put /usr/share/dbus-1/system.d/org.freedesktop.ModemManager1.conf \
 	"$ROOT/rootfs/overlay/usr/share/dbus-1/system.d/org.freedesktop.ModemManager1.conf" 0100644 0 0
-# Phosh session files (docs/PHOSH.md).
-put /usr/local/bin/bigos-phosh-session "$ROOT/rootfs/overlay/usr/local/bin/bigos-phosh-session" 0100755 0 0
+put /usr/local/bin/bigos-denial-session "$ROOT/rootfs/overlay/usr/local/bin/bigos-denial-session" 0100755 0 0
 put /usr/local/sbin/zboot-session "$ROOT/rootfs/overlay/usr/local/sbin/zboot-session" 0100755 0 0
-if ! is_dir /etc/phosh; then
-	printf 'mkdir /etc/phosh\n' >> "$CMDS"
-fi
-put /etc/phosh/phoc.ini "$ROOT/devices/samsung-starlte/overlay/etc/phosh/phoc.ini" 0100644 0 0
 put /etc/systemd/system/bigos-updated.service \
 	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-updated.service" 0100644 0 0
 put /etc/systemd/system/bigos-app@.service \
 	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-app@.service" 0100644 0 0
+put /usr/local/bin/bigos-dbus-proxy "$ROOT/rootfs/overlay/usr/local/bin/bigos-dbus-proxy" 0100755 0 0
+put "/etc/systemd/system/bigos-dbus-proxy@.service" \
+	"$ROOT/rootfs/overlay/etc/systemd/system/bigos-dbus-proxy@.service" 0100644 0 0
 put /etc/tmpfiles.d/50-bigos-updates.conf \
 	"$ROOT/rootfs/overlay/etc/tmpfiles.d/50-bigos-updates.conf" 0100644 0 0
 put /etc/bigos/update.conf "$ROOT/rootfs/overlay/etc/bigos/update.conf" 0100644 0 0
@@ -147,6 +162,13 @@ rmfile /etc/systemd/system/multi-user.target.wants/bigos-perf-bridge.service
 printf 'symlink /etc/systemd/system/multi-user.target.wants/bigos-perf-bridge.service /etc/systemd/system/bigos-perf-bridge.service\nsif /etc/systemd/system/multi-user.target.wants/bigos-perf-bridge.service uid 0\nsif /etc/systemd/system/multi-user.target.wants/bigos-perf-bridge.service gid 0\n' >> "$CMDS"
 rmfile /etc/systemd/system/multi-user.target.wants/bigos-app-policy.service
 printf 'symlink /etc/systemd/system/multi-user.target.wants/bigos-app-policy.service /etc/systemd/system/bigos-app-policy.service\nsif /etc/systemd/system/multi-user.target.wants/bigos-app-policy.service uid 0\nsif /etc/systemd/system/multi-user.target.wants/bigos-app-policy.service gid 0\n' >> "$CMDS"
+# The USB gadget is owned by bigos-usbd now.
+rmfile /etc/systemd/system/multi-user.target.wants/zboot-usb-gadget.service
+rmfile /etc/systemd/system/zboot-usb-gadget.service
+rmfile /etc/systemd/system/multi-user.target.wants/bigos-mtpd.service
+rmfile /etc/systemd/system/bigos-mtpd.service
+rmfile /etc/systemd/system/multi-user.target.wants/bigos-usbd.service
+printf 'symlink /etc/systemd/system/multi-user.target.wants/bigos-usbd.service /etc/systemd/system/bigos-usbd.service\nsif /etc/systemd/system/multi-user.target.wants/bigos-usbd.service uid 0\nsif /etc/systemd/system/multi-user.target.wants/bigos-usbd.service gid 0\n' >> "$CMDS"
 
 # bigOS never enables Arch Linux ARM's [alarm]/[aur] repositories.
 debugfs -R 'dump /etc/pacman.conf' "$OUT" "$TMP/pacman.conf" >/dev/null 2>&1 || true
@@ -177,6 +199,17 @@ rmfile /var/lib/bigos/provisioned
 # Enable the shell user's media broker and sound-effects chain, scoped to the
 # shell user so admin's user manager does not start a duplicate.
 for unit in bigos-mediad ztos-soundd; do
+	printf '[Unit]\nConditionUser=bigos\n' > "$TMP/$unit.conf"
+	if ! is_dir "/etc/systemd/user/$unit.service.d"; then
+		printf 'mkdir /etc/systemd/user/%s.service.d\n' "$unit" >> "$CMDS"
+	fi
+	put "/etc/systemd/user/$unit.service.d/10-user.conf" "$TMP/$unit.conf" 0100644 0 0
+	rmfile "/etc/systemd/user/default.target.wants/$unit.service"
+	printf 'symlink /etc/systemd/user/default.target.wants/%s.service /etc/systemd/user/%s.service\nsif /etc/systemd/user/default.target.wants/%s.service uid 0\nsif /etc/systemd/user/default.target.wants/%s.service gid 0\n' \
+		"$unit" "$unit" "$unit" "$unit" >> "$CMDS"
+done
+# USB mode prompt notification agent (shell user only).
+for unit in bigos-usb-agent; do
 	printf '[Unit]\nConditionUser=bigos\n' > "$TMP/$unit.conf"
 	if ! is_dir "/etc/systemd/user/$unit.service.d"; then
 		printf 'mkdir /etc/systemd/user/%s.service.d\n' "$unit" >> "$CMDS"

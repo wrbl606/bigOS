@@ -21,8 +21,7 @@ cable out; none has been taken yet.
 ## Measured: where the idle power goes (2026-10-13)
 
 With the cable out and the screen "off" the phone draws **about 600 mA** (the
-fuel gauge's `current_now`; `scripts/dev/power-ab.sh` does it, cumulative steps,
-20 one-second readings each). With the cable in, the same changes can be read
+fuel gauge's `current_now`, cumulative steps with 20 one-second readings each). With the cable in, the same changes can be read
 as differences of the charge current (noise about +-14 mA).
 
 | step (cumulative) | draw |
@@ -221,4 +220,4 @@ resume it re-sends the init-seq: 5 ms, DSC on (DSI type 0x07), PPS (type 0x0A, 1
 scaler `BA`, caset `2A`, paset `2B`, set_area `1A`, TE on `35 00`, err_fg `ED 4C`, ffc `C5`, tsp_hsync `B9`, isc `F6 43`, then
 display on (0x29, keyed). Sleep in: display off (keyed), 20 ms, afc-off `E2 00` (keyed), 20 ms, sleep in 0x10, 100 ms.
 None of this turned out to be needed for a clean wake (the PPS survives sleep); the patches were the self mask.
-[scripts/dev/dsim.py](../scripts/dev/dsim.py) sends these from userspace over /dev/mem, `panel-test.sh` runs one cycle.
+[scripts/dev/dsim.py](../scripts/dev/dsim.py) sends these from userspace over /dev/mem.

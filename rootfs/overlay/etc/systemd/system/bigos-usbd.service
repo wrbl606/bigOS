@@ -1,0 +1,20 @@
+[Unit]
+Description=bigOS USB gadget mode manager (NCM/ACM/MTP profiles)
+DefaultDependencies=no
+After=sys-kernel-config.mount systemd-modules-load.service local-fs.target
+Requires=sys-kernel-config.mount
+Before=network-pre.target bigos-firstboot.service
+Wants=network-pre.target
+
+[Service]
+Type=simple
+# Root is required for configfs, the UDC, FunctionFS mounts and the
+# per-function responders (MTP). The daemon only accepts named profiles
+# through its group-restricted Unix socket.
+ExecStart=/usr/local/bin/bigos-usbd
+ExecStopPost=/bin/sh -c 'rm -f /run/bigos-usb/control.sock /run/bigos-mtpd.ready; rmdir /run/bigos-usb 2>/dev/null || true'
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

@@ -2,8 +2,8 @@
 """Bridge the active bigOS graphical session to zrnperfd.
 
 zrnperfd raises the CPU and GPU clock ceilings from shell, focus and screen
-hints sent to /run/zrnperfd.ctl.  The retired ztMETRO shell sent those itself;
-Phosh and Denial do not.  Without them zrnperfd stays in its idle0 resting
+hints sent to /run/zrnperfd.ctl.  The Denial shell does not send those itself.
+Without them zrnperfd stays in its idle0 resting
 state for the whole session: the GPU is capped at 260 MHz, the little cores at
 1.15 GHz and only cpu4 stays online at 400 MHz.
 
@@ -11,10 +11,10 @@ This root service:
 
 * watches the built-in panel's DRM DPMS state and forwards ``screen on/off``
   (the same state the Wi-Fi/modem/sensor sleep paths already consume);
-* finds the active Phosh or Denial shell and sends its PID as ``shell``;
+* finds the active Denial shell and sends its PID as ``shell``;
 * selects zrnperfd's nominal screen-on floor (``base nominal``) so a desktop
   shell has the 1.5 GHz / 1.066 GHz / 572 MHz ceilings instead of idle0's
-  ztMETRO Start-screen caps, before any touch;
+  idle Start-screen caps, before any touch;
 * reads Denial's focused window from its control socket and forwards it as
   ``focus PID APP_ID`` so the dynamic boost ladder can follow app load.
 """
@@ -35,9 +35,8 @@ DRM_ROOT = "/sys/class/drm"
 PROC_ROOT = "/proc"
 POLL_SECONDS = 0.5
 
-# When both are present, Denial is the active session shell; a stale Phosh
-# process from the previous session must not win.
-SHELL_PRIORITY = {"deniald": 0, "phosh": 1}
+# The active graphical shell bigOS drives.
+SHELL_PRIORITY = {"deniald": 0}
 INTERNAL_CONNECTORS = ("DSI-", "eDP-", "LVDS-")
 
 _SCREEN_UNKNOWN = object()

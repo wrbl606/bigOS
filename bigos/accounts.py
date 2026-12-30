@@ -2,7 +2,7 @@
 """Three-tier identity model and per-app UID allocation.
 
 Tier 1: admin maintenance account (separate UID, key-only SSH).
-Tier 2: shell user UID 1000 (ztMETRO + trusted brokers; NOT sudo/wheel/docker).
+Tier 2: shell user UID 1000 (Denial + trusted brokers; NOT sudo/wheel/docker).
 Tier 3: per-app UIDs >= 20000; private state /var/lib/bigos/apps/<app_id>/.
 """
 from __future__ import annotations

@@ -16,10 +16,10 @@ are in `rootfs/overlay/etc/systemd/system/`.
 Both shell units start `/usr/local/sbin/ztos-auto-recover`, with no tty input.
 It logs failed units and the last 100 journal lines to kmsg, remounts root
 read-only, runs `e2fsck -f -y`, saves the output, then reboots. Recovery count
-lives in `/var/lib/ztos-fs-recovery/attempts` and is reset after ztMETRO starts.
+lives in `/var/lib/ztos-fs-recovery/attempts` and is reset after Denial starts.
 On the third attempt, it asks systemd to isolate `graphical.target` while
 ignoring dependency failures and marks `/run/ztos-fs-recovery/notify` for a
-ztMETRO notification. `/run/zboot.hold` remains owned by the existing zboot
+Denial notification. `/run/zboot.hold` remains owned by the existing zboot
 USB service; these changes do not remove or rewrite that behavior.
 
 The persistent counter needs root to become writable after fsck. If the root

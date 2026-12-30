@@ -132,12 +132,10 @@ listed below; no bigOS shipping path was switched.
 
 Collected while preparing/running this experiment (not implemented here):
 
-- **Shell/session stack.** Phosh is only in Nura's `extra-repos/systemd/phosh`
-  and no `phoc`/`squeekboard` port was found in the console/openrc tree; a
-  Phosh image therefore implies selecting the systemd extra repo rather than
-  OpenRC, plus porting/testing `phoc`, squeekboard, and the bigOS session
-  integration. The console experiment deliberately uses UI `console` and
-  OpenRC, so it validates packaging without claiming a graphical session.
+- **Shell/session stack.** A graphical session on a musl/OpenRC image would
+  need Denial and its Flutter/session dependencies ported off the Arch glibc
+  packages; the console experiment deliberately uses UI `console` and OpenRC,
+  so it validates packaging without claiming a graphical session.
 - **Denial/Flutter prebuilts are glibc Arch packages.** `prebuilts/denial/`
   contains `denial-0.7.12-1-aarch64.pkg.tar.zst` and
   `denial-flutter-engine-1.0.7.12-1-aarch64.pkg.tar.zst`; they cannot be

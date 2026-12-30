@@ -16,7 +16,7 @@ ignores writes from here, so the secure world may own it (not proven).
 ## RAW capture (2026-10-31)
 
 `camera/driver` now takes frames from the rear and front through CSIS with no ISP,
-by module, and `/dev/zrn-cam` feeds `ztmetro/camera`. Nothing loads it at boot:
+by module, and `/dev/zrn-cam` feeds the camera userspace. Nothing loads it at boot:
 
 ```sh
 sudo install -Dm644 camera/driver/90-zrn-cam.rules /etc/udev/rules.d/90-zrn-cam.rules   # once
@@ -65,7 +65,7 @@ sudo zrn-cam-probe pmic    # loads the module; the rails stay off
 ## Image quality (2026-10-31)
 
 The whole picture is now made on the GPU, once per sensor frame, from the driver's memory read directly as a
-DMA-BUF (R16 on Panfrost, no copy). `ztmetro/camera/raw-source.h`: black 64, radial shading, Malvar-He-Cutler
+DMA-BUF (R16 on Panfrost, no copy). The former camera app's `raw-source.h`: black 64, radial shading, Malvar-He-Cutler
 demosaic, grey-world white balance, colour matrix, sRGB, light S curve; unsharp mask on the screen.
 
 | What | Value | Where from |

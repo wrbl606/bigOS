@@ -30,9 +30,9 @@ ztos-device-samsung-starlte  scripts/flash-from-rescue.sh
 ztos-device-samsung-starlte  scripts/flash-root.sh
 ztos-device-samsung-starlte  scripts/flash.sh
 ztos-device-samsung-starlte  scripts/dev/samsung-power-audit.py
-ztos-device-samsung-starlte  ztmetro/sensord/
-ztos-device-samsung-starlte  ztmetro/modemd/
-ztos-device-samsung-starlte  ztmetro/coru/
+ztos-device-samsung-starlte  services/system/sensord/
+ztos-device-samsung-starlte  services/system/modemd/
+ztos-device-samsung-starlte  services/system/coru/
 
 # ---- the build, the installer, the emulator target ---------------------------
 ztos-build      installer/
@@ -43,7 +43,6 @@ ztos-build      devices/qemu-virt/
 ztos-build      packaging/
 
 # ---- ztos-core: everything else that ships in the GSI ------------------------
-ztos-core       ztmetro/
 ztos-core       apps/
 ztos-core       sdk/
 ztos-core       android/

@@ -114,9 +114,10 @@ class SandboxTests(unittest.TestCase):
                      "--bind /var/lib/bigos/apps/com.example.app /data",
                      "--tmpfs /tmp", "--proc /proc", "--dev /dev"):
             self.assertIn(flag, joined)
-        # No host home, no ztmetro control socket, no PulseAudio compat socket.
+        # No host home, no session control socket, no PulseAudio compat socket.
         self.assertNotIn("/home", joined)
-        self.assertNotIn("ztmetro.ctl", joined)
+        self.assertNotIn("bigos-session.ctl", joined)
+        self.assertNotIn("denial/control.sock", joined)
         self.assertNotIn("pulse/native", joined)
         self.assertNotIn("PULSE_SERVER", plan.env)
         self.assertNotIn("DISPLAY", plan.env)

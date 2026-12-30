@@ -3,7 +3,7 @@
 // Cap the Wayland output scale seen by GTK/Flutter. The S9 compositor
 // advertises scale 4 (360 logical points -> 1440 physical pixels), which makes
 // a desktop Flutter frame 1440x2960. Capping wl_output.scale at 2 makes GTK
-// allocate 720x1344 buffers while keeping the same logical layout; ztMETRO
+// allocate 720x1344 buffers while keeping the same logical layout; Denial
 // upscales the surface to the panel. The app runner reads
 // BIGOS_FLUTTER_BUFFER_SCALE from the device graphics quirks.
 //

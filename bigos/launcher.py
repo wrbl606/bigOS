@@ -62,16 +62,23 @@ def plan_for_app(app_id: str, root: str | Path = "/", manifest_path: str | Path 
     bound_pipewire = private_runtime / "pipewire-0"
     if man.pipewire and bound_pipewire.exists():
         pipewire_socket = bound_pipewire
+    session_proxy_managed = bool(
+        (man.dbus_session_talk or man.own_names)
+        and (private_runtime / "xdg-session.sock").exists()
+    )
     plan = sandbox.plan_sandbox(man, app_uid=uid, state=state, root=root,
                                 app_runtime_dir=private_runtime,
                                 wayland_socket=wayland_socket,
-                                pipewire_socket=pipewire_socket)
+                                pipewire_socket=pipewire_socket,
+                                session_proxy_managed=session_proxy_managed)
     return man, plan, uid
 
 
 def start_proxies(plan: sandbox.SandboxPlan) -> list[subprocess.Popen]:
     procs: list[subprocess.Popen] = []
-    for argv in (plan.session_proxy_argv, plan.system_proxy_argv):
+    argv_list = [] if plan.session_proxy_managed else [plan.session_proxy_argv]
+    argv_list.append(plan.system_proxy_argv)
+    for argv in argv_list:
         if not argv:
             continue
         socket_path = Path(argv[2])

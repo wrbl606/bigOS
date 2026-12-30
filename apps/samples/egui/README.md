@@ -36,7 +36,7 @@ BIGOS_SAMPLE_FPS=1 ./apps/samples/egui/target/release/bigos-sample-egui
 
 With `BIGOS_SAMPLE_FPS=1`, each `update` increments a frame counter and logs
 `sample-fps framework=egui ...` once per second. This measures app update
-cadence, not necessarily compositor presentation; combine it with ztMETRO
+cadence, not necessarily compositor presentation; combine it with Denial
 first-frame logs or `WAYLAND_DEBUG=1` for a complete picture.
 
 ## Notes

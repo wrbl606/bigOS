@@ -16,9 +16,7 @@ cpin "$D/overlay/." "$R/"
 chown -R 0:0 "$R/vendor" "$R/etc/skel/.config"
 chmod 755 "$R"/usr/local/sbin/ztos-wakeups "$R"/usr/local/sbin/ztos-esp-sync "$R"/usr/local/sbin/ztos-bootwatch "$R"/usr/local/sbin/ztos-emergency "$R"/usr/local/sbin/zrn-ish-watchdog
 
-# the tablet's shell pieces (ztmetro's install-desktop has them; make install not)
-install -Dm755 "$SRC/ztmetro/desktop/zrn-iio-orient" "$R/usr/local/bin/zrn-iio-orient"
-install -Dm644 "$SRC/ztmetro/desktop/50-zrn-iio-orient.rules" "$R/etc/polkit-1/rules.d/50-zrn-iio-orient.rules"
+# Denial claims iio-sensor-proxy directly; no separate rotation helper is installed.
 
 # zrn-touchguard: this tablet's touch panel fires ghost touches (stuck points,
 # lines that blink); the guard grabs it and passes on only real contacts
@@ -27,9 +25,7 @@ cpin "$DEVROOT/input/touchguard" "$R/usr/src/zrn-touchguard"
 ch sh -c 'cd /usr/src/zrn-touchguard && make clean >/dev/null 2>&1; make && make install PREFIX=/usr/local'
 rm -rf "$R/usr/src/zrn-touchguard"
 
-# Android only when an Android app is opened (ztMETRO starts it then: mode
-# tablet turns its waydroid_at_boot off), not at login: idle in the
-# background it took this tablet's 3.8 GB to the OOM killer
+# Remove legacy shell-era Android startup hook; Waydroid is not shipped in bigOS.
 rm -f "$R/etc/systemd/user/default.target.wants/ztos-waydroid-boot.service"
 
 # ztOSCOR-U starts the S9's hardware daemons; a PC has none of them
@@ -37,7 +33,7 @@ cat > "$R/etc/ztoscoru/components" <<'COMP'
 # ztOSCOR-U on the Fujitsu ARROWS Tab: no phone hardware daemons (sensors come
 # from iio-sensor-proxy, sound from PipeWire on HD Audio, no modem).
 # kind|id|argument|title
-session|ztapps||App list
+session|deniald||Denial
 COMP
 
 # (install-subvolume.sh puts this tablet's filesystem UUIDs in for @ROOT@ and @ESP@)

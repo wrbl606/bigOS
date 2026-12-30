@@ -8,10 +8,13 @@ host then fails setup with -38 ("unexpected cc 0x204b length: 1 < 3").
 btbcm already knows such controllers, but finds them through DMI tables,
 which an arm64 phone does not have: the quirk is set for this board too, by
 its device-tree compatible. 
-hci_bcm.c: attached with btattach (no serdev, no device), the driver has no
-operational speed and stays at 115200 baud, too slow for A2DP (SBC wants
-~350 kbit/s, LDAC ~1 Mbit/s). This board gets 3 Mbaud, Samsung's own
-setting; from the UART's 200 MHz clock that is within 0.5 %.
+hci_bcm.c: attached with btattach (no serdev, no device), hci_ldisc takes
+the tty's current speed as hu->oper_speed. btattach -S 115200 leaves it
+at 115200 baud, too slow for A2DP (SBC wants ~350 kbit/s, LDAC ~1 Mbit/s).
+This board gets 3 Mbaud, Samsung's own setting; from the UART's 200 MHz
+clock that is within 0.5 %. Override the operational speed in bcm_setup
+for starlte after firmware setup, so the initial command exchange and
+firmware download still happen at the safe boot speed.
 
 Asserted, so a changed upstream file fails instead of silently building
 without it.
@@ -33,20 +36,26 @@ if new not in src:
 
 path = Path(sys.argv[1]) / "drivers/bluetooth/hci_bcm.c"
 src = path.read_text()
-old = ("\telse if (hu->proto->oper_speed)\n"
+old = ("\t/* Operational speed if any */\n"
+       "\tif (hu->oper_speed)\n"
+       "\t\tspeed = hu->oper_speed;\n"
+       "\telse if (bcm->dev && bcm->dev->oper_speed)\n"
+       "\t\tspeed = bcm->dev->oper_speed;\n"
+       "\telse if (hu->proto->oper_speed)\n"
        "\t\tspeed = hu->proto->oper_speed;\n"
        "\telse\n"
-       "\t\tspeed = 0;\n\n"
-       "\tif (speed) {\n"
-       "\t\terr = bcm_set_baudrate(hu, speed);\n")
-new = ("\telse if (hu->proto->oper_speed)\n"
-       "\t\tspeed = hu->proto->oper_speed;\n"
-       "\telse if (of_machine_is_compatible(\"samsung,starlte\"))\n"
+       "\t\tspeed = 0;\n")
+new = ("\t/* Operational speed if any */\n"
+       "\tif (of_machine_is_compatible(\"samsung,starlte\"))\n"
        "\t\tspeed = 3000000;\t/* attached by btattach: Samsung's speed */\n"
+       "\telse if (hu->oper_speed)\n"
+       "\t\tspeed = hu->oper_speed;\n"
+       "\telse if (bcm->dev && bcm->dev->oper_speed)\n"
+       "\t\tspeed = bcm->dev->oper_speed;\n"
+       "\telse if (hu->proto->oper_speed)\n"
+       "\t\tspeed = hu->proto->oper_speed;\n"
        "\telse\n"
-       "\t\tspeed = 0;\n\n"
-       "\tif (speed) {\n"
-       "\t\terr = bcm_set_baudrate(hu, speed);\n")
+       "\t\tspeed = 0;\n")
 if new not in src:
     assert src.count(old) == 1, "hci_bcm.c changed: look at the speed again"
     src = src.replace(old, new)

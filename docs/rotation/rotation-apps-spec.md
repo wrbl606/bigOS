@@ -3,7 +3,7 @@
 In landscape an app gets roughly 660x360 points between the system bars (portrait is about
 360x672). Locate everything by function name and quoted fragment; line numbers are stale.
 
-## A. ztmetro/core/zrnmetrocore.c: live resize
+## A. Denial/Flutter compositor surface: live resize
 Today: xdg_toplevel_configure stores the new size; xdg_surface_configure acks, zmc_redraw()
 marks the cache stale and drops back-page and pivot pictures; cache_ensure redraws when the
 cache width differs; zmg_begin calls wl_egl_window_resize; list row textures drop on a width

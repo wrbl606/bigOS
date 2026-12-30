@@ -1,0 +1,227 @@
+// Pure model of the module crash-loop guard in services/system/coru/ztoscoru.c.
+//
+// The C daemon writes a strike mark before modprobe and removes it only after the
+// module settles (or when modprobe refuses cleanly). If the phone restarts before
+// that, the mark survives. One unfinished load gets one more try; the second mark
+// holds the module back until `ztoscoru retry NAME`.
+namespace bigos.coru.model
+
+@derive(Copy, Eq, Hash, Show)
+pub enum Status { Unknown, Starting, Ok, Failed, Held, Absent }
+
+@derive(Copy, Eq, Hash, Show)
+pub enum Phase { Idle, Loading }
+
+@derive(Copy, Eq, Hash, Show)
+pub enum Act {
+    Start
+    LoadOk
+    LoadRefuse
+    Crash
+    StopDuringSettle
+    Look
+    Unload
+    Retry
+}
+
+@derive(Copy, Eq, Hash, Show)
+pub struct State {
+    pub mark: u64
+    pub loaded: bool
+    pub status: Status
+    pub phase: Phase
+    pub retried: bool
+}
+
+/// Which ztoscoru behaviour the model implements. The non-sound variants are
+/// planted regressions used to check that the model's invariants catch bugs.
+@derive(Copy, Eq)
+pub enum Variant {
+    Sound
+    HoldAfterOneStrike
+    NoMarkDuringLoad
+    IgnoreLoadedModule
+}
+
+@derive(Copy)
+pub struct CoruModuleModel { pub variant: Variant }
+
+pub fn initial() -> State {
+    State {
+        mark: 0u64,
+        loaded: false,
+        status: Status.Unknown,
+        phase: Phase.Idle,
+        retried: false,
+    }
+}
+
+pub fn action_from_code(code: u64) -> Act {
+    match code % 8u64 {
+        0u64 => Act.Start,
+        1u64 => Act.LoadOk,
+        2u64 => Act.LoadRefuse,
+        3u64 => Act.Crash,
+        4u64 => Act.StopDuringSettle,
+        5u64 => Act.Look,
+        6u64 => Act.Unload,
+        _ => Act.Retry,
+    }
+}
+
+/// The same safety invariants `check` reports, callable directly from tests.
+pub fn invariants_hold(s: State) -> bool {
+    let mark_ok = s.mark <= 2u64
+    let loading_has_mark = !(s.phase is Phase.Loading) || s.mark >= 1u64
+    let held_has_two_strikes = !(s.status is Status.Held && !s.retried) || s.mark == 2u64
+    let retried_is_cleared = !s.retried || (s.status is Status.Held && s.mark == 0u64)
+    let loaded_is_ok = !s.loaded || (s.status is Status.Ok && s.mark == 0u64)
+    let ok_no_mark = !(s.status is Status.Ok) || s.mark == 0u64
+    let failed_no_mark = !(s.status is Status.Failed) || s.mark == 0u64
+    let absent_no_mark = !(s.status is Status.Absent) || s.mark == 0u64
+    let loading_is_starting = !(s.phase is Phase.Loading) || s.status is Status.Starting
+    mark_ok && loading_has_mark && held_has_two_strikes && retried_is_cleared
+        && loaded_is_ok && ok_no_mark && failed_no_mark && absent_no_mark
+        && loading_is_starting
+}
+
+impl verify.Model<State, Act> for CoruModuleModel {
+    fn init(_m: Self, mut out: Vec<State>) {
+        out.push(initial())
+    }
+
+    fn actions(_m: Self, s: State, mut out: Vec<Act>) {
+        if s.phase is Phase.Loading {
+            out.push(Act.LoadOk)
+            out.push(Act.LoadRefuse)
+            out.push(Act.Crash)
+            out.push(Act.StopDuringSettle)
+            return
+        }
+        out.push(Act.Start)
+        out.push(Act.Look)
+        out.push(Act.Crash)
+        if s.loaded {
+            out.push(Act.Unload)
+        }
+        if s.status is Status.Held {
+            out.push(Act.Retry)
+        }
+    }
+
+    fn step(m: Self, s: State, a: Act) -> Option<State> {
+        match a {
+            Act.Start => {
+                if !(s.phase is Phase.Idle) { return Option.None }
+                if s.loaded && !(m.variant is Variant.IgnoreLoadedModule) {
+                    return Option.Some(State { mark: 0u64, loaded: true, status: Status.Ok, phase: Phase.Idle, retried: false })
+                }
+                let limit: u64 = if m.variant is Variant.HoldAfterOneStrike { 1u64 } else { 2u64 }
+                if s.mark >= limit {
+                    return Option.Some(State { mark: s.mark, loaded: s.loaded, status: Status.Held, phase: Phase.Idle, retried: false })
+                }
+                let next_mark: u64 = if m.variant is Variant.NoMarkDuringLoad { s.mark } else { s.mark + 1u64 }
+                Option.Some(State {
+                    mark: next_mark,
+                    loaded: s.loaded,
+                    status: Status.Starting,
+                    phase: Phase.Loading,
+                    retried: false,
+                })
+            },
+            Act.LoadOk => {
+                if !(s.phase is Phase.Loading) { return Option.None }
+                Option.Some(State { mark: 0u64, loaded: true, status: Status.Ok, phase: Phase.Idle, retried: false })
+            },
+            Act.LoadRefuse => {
+                if !(s.phase is Phase.Loading) { return Option.None }
+                Option.Some(State { mark: 0u64, loaded: false, status: Status.Failed, phase: Phase.Idle, retried: false })
+            },
+            Act.Crash => {
+                // A restart before settle keeps the mark; a loaded kernel module is gone.
+                Option.Some(State {
+                    mark: s.mark,
+                    loaded: false,
+                    status: Status.Unknown,
+                    phase: Phase.Idle,
+                    retried: false,
+                })
+            },
+            Act.StopDuringSettle => {
+                if !(s.phase is Phase.Loading) { return Option.None }
+                // on_term() removes the mark before exiting; no strike is recorded.
+                Option.Some(State {
+                    mark: 0u64,
+                    loaded: s.loaded,
+                    status: Status.Unknown,
+                    phase: Phase.Idle,
+                    retried: false,
+                })
+            },
+            Act.Look => {
+                if !(s.phase is Phase.Idle) { return Option.None }
+                if s.status is Status.Held { return Option.Some(s) }
+                if s.loaded {
+                    return Option.Some(State { mark: s.mark, loaded: true, status: Status.Ok, phase: Phase.Idle, retried: false })
+                }
+                let status: Status = if s.status is Status.Ok { Status.Absent } else { s.status }
+                Option.Some(State { mark: s.mark, loaded: false, status, phase: Phase.Idle, retried: s.retried })
+            },
+            Act.Unload => {
+                if !s.loaded || !(s.phase is Phase.Idle) { return Option.None }
+                Option.Some(State { mark: s.mark, loaded: false, status: s.status, phase: Phase.Idle, retried: s.retried })
+            },
+            Act.Retry => {
+                if !(s.phase is Phase.Idle) || !(s.status is Status.Held) { return Option.None }
+                // ztoscoru retry only unlinks the mark. The running daemon still shows Held
+                // until it or the service is restarted.
+                Option.Some(State { mark: 0u64, loaded: s.loaded, status: Status.Held, phase: Phase.Idle, retried: true })
+            },
+        }
+    }
+
+    fn check(_m: Self, s: State, mut broken: Vec<verify.FailureId>) {
+        if s.mark > 2u64 {
+            broken.push(verify.FailureId.invariant("mark_bounded", verify.FailureKind.Custom("mark_exceeds_two")))
+        }
+        if s.phase is Phase.Loading && s.mark == 0u64 {
+            broken.push(verify.FailureId.invariant("loading_has_mark", verify.FailureKind.Custom("loading_without_mark")))
+        }
+        if s.status is Status.Held && !s.retried && s.mark != 2u64 {
+            broken.push(verify.FailureId.invariant("held_after_two_strikes", verify.FailureKind.Custom("held_without_two_strikes")))
+        }
+        if s.retried && !(s.status is Status.Held && s.mark == 0u64) {
+            broken.push(verify.FailureId.invariant("retry_state", verify.FailureKind.Custom("bad_retry_state")))
+        }
+        if s.loaded && !(s.status is Status.Ok && s.mark == 0u64) {
+            broken.push(verify.FailureId.invariant("loaded_is_ok", verify.FailureKind.Custom("loaded_without_ok")))
+        }
+        if s.status is Status.Ok && s.mark != 0u64 {
+            broken.push(verify.FailureId.invariant("ok_has_no_mark", verify.FailureKind.Custom("ok_with_mark")))
+        }
+        if s.status is Status.Failed && s.mark != 0u64 {
+            broken.push(verify.FailureId.invariant("failed_has_no_mark", verify.FailureKind.Custom("failed_with_mark")))
+        }
+        if s.status is Status.Absent && s.mark != 0u64 {
+            broken.push(verify.FailureId.invariant("absent_has_no_mark", verify.FailureKind.Custom("absent_with_mark")))
+        }
+        if s.phase is Phase.Loading && !(s.status is Status.Starting) {
+            broken.push(verify.FailureId.invariant("loading_is_starting", verify.FailureKind.Custom("loading_not_starting")))
+        }
+    }
+}
+
+impl verify.Named<Act> for CoruModuleModel {
+    fn action_name(_m: Self, a: Act) -> str {
+        match a {
+            Act.Start => "start",
+            Act.LoadOk => "load_ok",
+            Act.LoadRefuse => "load_refuse",
+            Act.Crash => "crash",
+            Act.StopDuringSettle => "stop_during_settle",
+            Act.Look => "look",
+            Act.Unload => "unload",
+            Act.Retry => "retry",
+        }
+    }
+}

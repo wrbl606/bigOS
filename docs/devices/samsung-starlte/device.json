@@ -100,6 +100,12 @@
     },
     {
       "category": "Input",
+      "feature": "Bixby key",
+      "status": "working",
+      "notes": "Play/pause while a player is active (also locked); otherwise brings up Music"
+    },
+    {
+      "category": "Input",
       "feature": "Vibration",
       "status": "working",
       "notes": "Strength per kind of touch in Settings > haptics"
